@@ -98,6 +98,7 @@ class DriveHud extends StatelessWidget {
     required this.compact,
     this.unit = SpeedUnit.kph,
     this.showNumbers = true,
+    this.showNavigation = true,
     this.roadHorizonY,
     this.onSupportPressed,
     this.bottomControlsReserved = false,
@@ -125,6 +126,9 @@ class DriveHud extends StatelessWidget {
 
   /// 설정 → 표시 항목 → 속도와 제한속도 (speed, set speed, limit).
   final bool showNumbers;
+
+  /// Presentation only: telemetry, road warnings and section averages remain live.
+  final bool showNavigation;
 
   /// The shell has already laid out its action row outside this viewport.
   final bool bottomControlsReserved;
@@ -464,77 +468,79 @@ class DriveHud extends StatelessWidget {
                     : Text(status, style: TextStyle(color: muted)),
               ),
             ),
-            Positioned(
-              right: 16,
-              top: navTop,
-              width: navWidth,
-              child: ColorFiltered(
-                colorFilter: ColorFilter.matrix(
-                  night
-                      ? const [
-                          .18,
-                          -.82,
-                          -.82,
-                          0,
-                          255,
-                          -.82,
-                          .18,
-                          -.82,
-                          0,
-                          255,
-                          -.82,
-                          -.82,
-                          .18,
-                          0,
-                          255,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                        ]
-                      : const [
-                          1,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                          0,
-                          0,
-                          0,
-                          0,
-                          1,
-                          0,
-                        ],
-                ),
-                child: _FreshNavigationScroll(
-                  key: const ValueKey('fresh-navigation-rail'),
-                  maxHeight: routeHeight,
-                  overflow: navSize.height > routeHeight,
-                  scene: scene,
-                  pinLanes: projectedEgo != null,
-                  child: NavCards(
+            if (showNavigation)
+              Positioned(
+                right: 16,
+                top: navTop,
+                width: navWidth,
+                child: ColorFiltered(
+                  colorFilter: ColorFilter.matrix(
+                    night
+                        ? const [
+                            .18,
+                            -.82,
+                            -.82,
+                            0,
+                            255,
+                            -.82,
+                            .18,
+                            -.82,
+                            0,
+                            255,
+                            -.82,
+                            -.82,
+                            .18,
+                            0,
+                            255,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                          ]
+                        : const [
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                            0,
+                            0,
+                            0,
+                            0,
+                            1,
+                            0,
+                          ],
+                  ),
+                  child: _FreshNavigationScroll(
+                    key: const ValueKey('fresh-navigation-rail'),
+                    maxHeight: routeHeight,
+                    overflow: navSize.height > routeHeight,
                     scene: scene,
-                    compact: true,
-                    single: short,
-                    roadRibbon: compactRoute,
-                    detailsOnly: navSize.height > routeHeight,
-                    showLanes:
-                        projectedEgo != null && navSize.height <= routeHeight,
+                    pinLanes: projectedEgo != null,
+                    child: NavCards(
+                      scene: scene,
+                      compact: true,
+                      single: short,
+                      roadRibbon: compactRoute,
+                      detailsOnly: navSize.height > routeHeight,
+                      showLanes:
+                          projectedEgo != null && navSize.height <= routeHeight,
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (VehicleLaneGuidance.visible(scene) &&
+            if (showNavigation &&
+                VehicleLaneGuidance.visible(scene) &&
                 projectedEgo != null &&
                 !NavCards.showsTbt(scene))
               VehicleLaneGuidance(
@@ -562,7 +568,8 @@ class DriveHud extends StatelessWidget {
             child: SizedBox(key: ValueKey('drive-instrument-area')),
           ),
         ),
-        if (VehicleLaneGuidance.visible(scene) &&
+        if (showNavigation &&
+            VehicleLaneGuidance.visible(scene) &&
             projectedEgo != null &&
             !NavCards.showsTbt(scene))
           VehicleLaneGuidance(scene: scene, ego: projectedEgo!, layout: layout),
@@ -704,19 +711,20 @@ class DriveHud extends StatelessWidget {
             rect: layout.sectionRow,
             child: SectionAverageRow(parts: section),
           ),
-        Positioned.fromRect(
-          rect: layout.navigationArea,
-          child: Align(
-            alignment: Alignment.bottomRight,
-            child: NavCards(
-              scene: scene,
-              compact: small,
-              single: layout.short,
-              roadRibbon: layout.topRibbon,
-              showLanes: projectedEgo != null,
+        if (showNavigation)
+          Positioned.fromRect(
+            rect: layout.navigationArea,
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: NavCards(
+                scene: scene,
+                compact: small,
+                single: layout.short,
+                roadRibbon: layout.topRibbon,
+                showLanes: projectedEgo != null,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -785,15 +793,21 @@ class _FreshNavigationScrollState extends State<_FreshNavigationScroll> {
         if (widget.overflow &&
             widget.pinLanes &&
             widget.scene.laneGuidance.isNotEmpty)
-          Container(
-            key: const ValueKey('vehicle-lane-guidance'),
-            height: 40,
-            color: HudColors.cardGlass,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: LaneGuidanceStrip(
-              lanes: widget.scene.laneGuidance,
-              dense: true,
-              prominent: true,
+          Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              key: const ValueKey('vehicle-lane-guidance'),
+              width:
+                  widget.scene.laneGuidance.length *
+                      LaneGuidanceStrip.cellWidth +
+                  12,
+              height: LaneGuidanceStrip.height + 4,
+              color: HudColors.cardGlass,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: LaneGuidanceStrip(
+                lanes: widget.scene.laneGuidance,
+                dense: true,
+              ),
             ),
           ),
         Flexible(

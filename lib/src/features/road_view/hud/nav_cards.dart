@@ -64,8 +64,11 @@ class NavCards extends StatefulWidget {
     return Size(
       cardWidth,
       parallel
-          ? math.max(routeHeight, 40)
-          : routeHeight + (showLanes && scene.laneGuidance.isNotEmpty ? 40 : 0),
+          ? math.max(routeHeight, LaneGuidanceStrip.height + 4)
+          : routeHeight +
+                (showLanes && scene.laneGuidance.isNotEmpty
+                    ? LaneGuidanceStrip.height + 4
+                    : 0),
     );
   }
 
@@ -146,22 +149,25 @@ class _NavCardsState extends State<NavCards> {
           roadRibbon: widget.roadRibbon,
           detailsOnly: widget.detailsOnly,
         );
-        final lanes = Container(
-          key: const ValueKey('vehicle-lane-guidance'),
-          height: 40,
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.roadRibbon ? 6 : 16,
-            vertical: 2,
-          ),
-          decoration: BoxDecoration(
-            color: HudColors.cardGlass,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: HudColors.faint),
-          ),
-          child: LaneGuidanceStrip(
-            lanes: scene.laneGuidance,
-            dense: true,
-            prominent: widget.roadRibbon,
+        final lanes = Align(
+          alignment: Alignment.centerRight,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Container(
+            key: const ValueKey('vehicle-lane-guidance'),
+            width: scene.laneGuidance.length * LaneGuidanceStrip.cellWidth + 12,
+            height: LaneGuidanceStrip.height + 4,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: HudColors.cardGlass,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: HudColors.faint),
+            ),
+            child: LaneGuidanceStrip(
+              lanes: scene.laneGuidance,
+              dense: true,
+              prominent: widget.roadRibbon,
+            ),
           ),
         );
         return SizedBox(

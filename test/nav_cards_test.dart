@@ -230,7 +230,7 @@ void main() {
     final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
     expect(t.getRect(lanes).top, route.bottom);
     expect(find.text("차로 안내"), findsNothing);
-    expect(t.getSize(lanes).height, 40);
+    expect(t.getSize(lanes).height, 28);
     expect(find.text('TMAP 연결 · 0.3초 전 받음'), findsOneWidget);
     expect(t.takeException(), isNull);
     await pump(RoadScene.fromJson(frame(navigation: v2, tbt: turn)));

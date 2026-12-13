@@ -4,8 +4,8 @@ import 'package:kovalink/src/models/road_scene.dart';
 
 /// Reported lanes, left to right. Blue means recommended, never current lane.
 /// Stateless so an omitted/empty list removes every arrow on the next frame.
-/// Reuses the former LaneGuidancePill's standard icons and blue palette, with
-/// bounded equal-width cells instead of an unbounded intrinsic-width row.
+/// Compact navigation-only cells keep a short lane list from spanning the rail.
+/// Every reported lane remains visible when the available width is constrained.
 class LaneGuidanceStrip extends StatelessWidget {
   const LaneGuidanceStrip({
     required this.lanes,
@@ -14,28 +14,27 @@ class LaneGuidanceStrip extends StatelessWidget {
     super.key,
   });
 
-  static const height = 42.0;
+  static const height = 24.0;
+  static const cellWidth = 28.0;
+  static const iconSize = 16.0;
   final List<LaneGuide> lanes;
   final bool dense;
   final bool prominent;
-  static double heightFor(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < 360 ||
-          MediaQuery.sizeOf(context).height < 360
-      ? 26
-      : height;
+  // Retained for callers; neither screen size nor the legacy emphasis flags
+  // enlarge navigation lanes above the compact size.
+  static double heightFor(BuildContext context) => height;
 
   @override
   Widget build(BuildContext context) {
     if (lanes.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      key: const ValueKey('lane-guidance-strip'),
-      height: prominent
-          ? 36
-          : dense
-          ? 26
-          : height,
-      child: Padding(
-        padding: EdgeInsets.only(top: dense ? 0 : 4, bottom: dense ? 0 : 4),
+    return Align(
+      alignment: Alignment.center,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SizedBox(
+        key: const ValueKey('lane-guidance-strip'),
+        width: lanes.length * cellWidth,
+        height: height,
         child: Row(
           textDirection: TextDirection.ltr,
           children: [
@@ -55,11 +54,11 @@ class LaneGuidanceStrip extends StatelessWidget {
     excludeSemantics: true,
     child: Container(
       key: ValueKey('guidance-lane-$index'),
-      margin: const EdgeInsets.symmetric(horizontal: 2),
-      padding: EdgeInsets.fromLTRB(3, dense ? 0 : 4, 3, dense ? 2 : 4),
+      margin: const EdgeInsets.symmetric(horizontal: 1),
+      padding: const EdgeInsets.fromLTRB(1, 1, 1, 2),
       decoration: BoxDecoration(
         color: lane.recommended ? HudColors.blue : const Color(0x1F15191E),
-        borderRadius: BorderRadius.circular(dense ? 4 : 7),
+        borderRadius: BorderRadius.circular(4),
       ),
       child: Column(
         children: [
@@ -73,7 +72,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                   if (lane.directions.isEmpty)
                     Icon(
                       Icons.remove_rounded,
-                      size: prominent ? 28 : 20,
+                      size: iconSize,
                       color: lane.recommended ? Colors.white : HudColors.ink,
                     ),
                   if (lane.directions.length == 2 &&
@@ -82,7 +81,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                           lane.directions.contains(LaneDirection.left)))
                     CustomPaint(
                       key: ValueKey('lane-combined-arrow-$index'),
-                      size: prominent ? const Size(32, 28) : const Size(24, 20),
+                      size: const Size(19.2, iconSize),
                       painter: _BranchArrow(
                         left: lane.directions.contains(LaneDirection.left),
                         color: lane.recommended ? Colors.white : HudColors.ink,
@@ -97,7 +96,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                           LaneDirection.uTurn => Icons.u_turn_left_rounded,
                           LaneDirection.straight => Icons.arrow_upward_rounded,
                         },
-                        size: prominent ? 28 : 20,
+                        size: iconSize,
                         color: lane.recommended ? Colors.white : HudColors.ink,
                       ),
                 ],
@@ -113,7 +112,7 @@ class LaneGuidanceStrip extends StatelessWidget {
               child: lane.recommended
                   ? SizedBox(
                       key: ValueKey('lane-recommendation-$index'),
-                      width: 24,
+                      width: 16,
                       height: 3,
                       child: const ColoredBox(color: Colors.white),
                     )

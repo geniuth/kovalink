@@ -636,6 +636,12 @@ class _LayerSection extends StatelessWidget {
                 (s, on) => s.copyWith(showPath: on),
               ),
               toggle(
+                'navigation',
+                '로드뷰 네비 카드 표시',
+                value.showNavigation,
+                (s, on) => s.copyWith(showNavigation: on),
+              ),
+              toggle(
                 'hud',
                 '속도·설정속도·제한속도',
                 value.showHud,

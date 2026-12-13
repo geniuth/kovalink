@@ -264,6 +264,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
               layers: value.layers,
               speedUnit: value.speedUnit,
               showHud: value.showHud,
+              showNavigation: value.showNavigation,
               nativeVehicleOverlay: value.nativeVehicleOverlay,
               renderQuality: value.renderQuality,
               gpuSurfaceBuilder: widget.gpuSurfaceBuilder,

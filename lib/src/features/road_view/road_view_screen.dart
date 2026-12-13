@@ -45,6 +45,7 @@ class RoadViewScreen extends StatefulWidget {
     this.nativeVehicleOverlay = false,
     this.speedUnit = SpeedUnit.kph,
     this.showHud = true,
+    this.showNavigation = true,
     this.bottomControlsReserved = false,
     this.modeController,
     this.displayController,
@@ -76,6 +77,7 @@ class RoadViewScreen extends StatefulWidget {
 
   /// 설정 → 표시 항목 → HUD 수치.
   final bool showHud;
+  final bool showNavigation;
 
   /// True when the shell reserves its actions outside the scene.
   final bool bottomControlsReserved;
@@ -500,6 +502,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       compact: compact,
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
+                      showNavigation: widget.showNavigation,
                       bottomControlsReserved: widget.bottomControlsReserved,
                       roadHorizonY: _freshRoute
                           ? constraints.maxHeight * .46

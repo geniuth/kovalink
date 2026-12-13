@@ -42,6 +42,7 @@ class AppSettings {
     this.showPath = true,
     this.showScenery = true,
     this.showHud = true,
+    this.showNavigation = true,
     this.demoMode = false,
     this.demoRoute = DemoRoute.city,
     this.vehicleModelId,
@@ -87,6 +88,7 @@ class AppSettings {
   /// omits scenery and the showroom has its own scene. Not user-editable.
   final bool showScenery;
   final bool showHud;
+  final bool showNavigation;
   final bool demoMode;
   final DemoRoute demoRoute;
 
@@ -161,6 +163,7 @@ class AppSettings {
     bool? showPath,
     bool? showScenery,
     bool? showHud,
+    bool? showNavigation,
     bool? demoMode,
     DemoRoute? demoRoute,
     String? vehicleModelId,
@@ -189,6 +192,7 @@ class AppSettings {
     showPath: showPath ?? this.showPath,
     showScenery: showScenery ?? this.showScenery,
     showHud: showHud ?? this.showHud,
+    showNavigation: showNavigation ?? this.showNavigation,
     demoMode: demoMode ?? this.demoMode,
     demoRoute: demoRoute ?? this.demoRoute,
     vehicleModelId: clearVehicleModel
@@ -226,6 +230,7 @@ class AppSettings {
     'showPath': showPath,
     'showScenery': showScenery,
     'showHud': showHud,
+    'showNavigation': showNavigation,
     'demoMode': demoMode,
     'demoRoute': demoRoute.name,
     'vehicleModelId': ?vehicleModelId,
@@ -300,6 +305,7 @@ class AppSettings {
       showPath: flag('showPath', defaults.showPath),
       showScenery: flag('showScenery', defaults.showScenery),
       showHud: flag('showHud', defaults.showHud),
+      showNavigation: flag('showNavigation', defaults.showNavigation),
       demoMode: flag('demoMode', defaults.demoMode),
       demoRoute: pick(DemoRoute.values, 'demoRoute', defaults.demoRoute),
       vehicleModelId:
