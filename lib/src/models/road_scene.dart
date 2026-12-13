@@ -557,6 +557,93 @@ class ClusterLaneChange {
   }
 }
 
+/// kovapilot section (average speed) enforcement state, gateway
+/// `sectionAverage.state`. Values this build does not know read as [unknown].
+enum SectionAverageState { ok, cannotMeet, startUnknown, unknown }
+
+/// Where the reported section average comes from (`averageSource`): the
+/// car's own navigation average or comma's count from the section start.
+enum SectionAverageSource { car, comma }
+
+/// Section enforcement average (gateway `sectionAverage`, display only).
+/// The gateway sends it only inside a section and drops the key outside.
+/// Every number is real-speed based; null means unknown. The app never
+/// sends anything back and never acts on [targetKph].
+class SectionAverage {
+  const SectionAverage({
+    required this.limitKph,
+    this.targetAverageKph,
+    this.averageKph,
+    this.averageSource,
+    this.remainingMeters,
+    this.elapsedSeconds,
+    this.traveledMeters,
+    this.targetKph,
+    this.state = SectionAverageState.unknown,
+    this.applied = false,
+  });
+
+  /// Section speed limit.
+  final double limitKph;
+
+  /// Average the car aims for (limit minus a small margin).
+  final double? targetAverageKph;
+
+  /// Current section average.
+  final double? averageKph;
+  final SectionAverageSource? averageSource;
+
+  /// Distance left to the section end (navigation app).
+  final double? remainingMeters;
+
+  /// Time and distance since the section start, when comma saw the start.
+  final double? elapsedSeconds;
+  final double? traveledMeters;
+
+  /// Speed that would meet [targetAverageKph] within kovapilot's bounds.
+  final double? targetKph;
+  final SectionAverageState state;
+
+  /// The car uses [targetKph]. False (step 1: always) = shown only.
+  final bool applied;
+
+  /// Null without a usable `limitKph`. Any other malformed, non-finite or
+  /// negative value reads as unknown (null) on its own; an unknown or
+  /// malformed `state` reads as [SectionAverageState.unknown].
+  static SectionAverage? fromJson(Map<String, dynamic> json) {
+    double? number(String key, {bool positive = false}) {
+      final value = json[key];
+      if (value is! num || !value.isFinite) return null;
+      final number = value.toDouble();
+      return number < 0 || (positive && number == 0) ? null : number;
+    }
+
+    final limit = number('limitKph', positive: true);
+    if (limit == null) return null;
+    return SectionAverage(
+      limitKph: limit,
+      targetAverageKph: number('targetAverageKph', positive: true),
+      averageKph: number('averageKph'),
+      averageSource: switch (json['averageSource']) {
+        'car' => SectionAverageSource.car,
+        'comma' => SectionAverageSource.comma,
+        _ => null,
+      },
+      remainingMeters: number('remainingM'),
+      elapsedSeconds: number('elapsedS'),
+      traveledMeters: number('traveledM'),
+      targetKph: number('targetKph', positive: true),
+      state: switch (json['state']) {
+        'ok' => SectionAverageState.ok,
+        'cannot_meet' => SectionAverageState.cannotMeet,
+        'start_unknown' => SectionAverageState.startUnknown,
+        _ => SectionAverageState.unknown,
+      },
+      applied: json['applied'] == true,
+    );
+  }
+}
+
 class RoadScene {
   const RoadScene({
     required this.monotonicTimeNanos,
@@ -592,6 +679,7 @@ class RoadScene {
     this.navigation,
     this.autoLaneChange,
     this.clusterLaneChange,
+    this.sectionAverage,
     this.drivingModel,
     this.roadEdgeStds = const [],
     this.modelFrameId,
@@ -625,6 +713,10 @@ class RoadScene {
   final NavigationLink? navigation;
   final AutoLaneChangeStatus? autoLaneChange;
   final ClusterLaneChange? clusterLaneChange;
+
+  /// Section enforcement average (null: not in a section, or an older
+  /// gateway that does not send `sectionAverage`).
+  final SectionAverage? sectionAverage;
 
   /// Display truth expires independently of cached/smoothed lane geometry.
   LaneChangeSide? get targetLaneSide {
@@ -747,6 +839,7 @@ class RoadScene {
     navigation: navigation,
     autoLaneChange: autoLaneChange,
     clusterLaneChange: clusterLaneChange,
+    sectionAverage: sectionAverage,
     drivingModel: drivingModel,
     modelFrameId: modelFrameId,
     roadEdgeStds: roadEdgeStds,
@@ -936,6 +1029,7 @@ class RoadScene {
           .toList(growable: false),
       navigation: optional('navigation', NavigationLink.fromJson),
       autoLaneChange: optional('autoLaneChange', AutoLaneChangeStatus.fromJson),
+      sectionAverage: optional('sectionAverage', SectionAverage.fromJson),
       drivingModel: optional('drivingModel', DrivingModel.fromJson),
     );
   }

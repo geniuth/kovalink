@@ -12,6 +12,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
+import 'package:kovalink/src/features/road_view/hud/section_average_line.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/renderer_diagnostics.dart';
 import 'package:kovalink/src/features/road_view/road_scene_painter.dart';
@@ -422,6 +423,15 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                               compact || HudLayout.isShort(constraints.biggest),
                           unit: widget.speedUnit,
                         )
+                  : 0,
+              // Camera notices keep clear of the camera HUD's section row.
+              sectionRowHeight:
+                  !_freshRoute &&
+                      widget.showHud &&
+                      SectionAverageParts.of(scene, widget.speedUnit) != null
+                  ? SectionAverageRow.heightFor(
+                      MediaQuery.textScalerOf(context).scale(14) / 14,
+                    )
                   : 0,
             );
             final notice = dockLayout.noticeArea;

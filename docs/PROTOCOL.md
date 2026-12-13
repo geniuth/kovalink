@@ -468,3 +468,51 @@ the prediction remains visible beyond the ribbon lead cutoff. Neither path
 is proof of safe/free space. No points beyond the received/smoothed model path
 are extrapolated. The existing path visibility preference remains respected;
 its UI label is now `모델 예측 경로`. Raw telemetry, lead and control are unchanged.
+
+### Section enforcement average `sectionAverage` (2026-12-13)
+
+kovapilot's section (구간단속) average, top level next to `clusterLaneChange`.
+The gateway sends it only inside an enforcement section (including a gap the
+car bridges with wheel distance, such as a tunnel) and drops the key outside;
+freshness follows the gateway's existing `clusterLaneChange` rule. Display only:
+the app never sends anything back.
+
+```json
+"sectionAverage": {
+  "limitKph": 80,
+  "targetAverageKph": 78,
+  "averageKph": 83.4,
+  "averageSource": "car",
+  "remainingM": 3000,
+  "elapsedS": 120.0,
+  "traveledM": 2000.0,
+  "targetKph": 97,
+  "state": "ok",
+  "applied": false
+}
+```
+
+- `limitKph` section limit; `targetAverageKph` the aimed average (limit − 2).
+  Speeds are real-speed based (the car's own navigation average ÷ 1.03).
+- `averageKph` current average, `averageSource` `car` (car navigation) or
+  `comma` (counted from the section start); `remainingM` distance left (app);
+  `elapsedS`/`traveledM` only when the start was seen; `targetKph` the speed
+  that meets the aimed average within kovapilot's bounds. `null` = unknown.
+- `state`: `ok`, `cannot_meet` (even the lower bound misses the average),
+  `start_unknown` (average only), `unknown`. An unknown name reads as `unknown`.
+- `applied`: the car uses `targetKph`. kovapilot step 1 always sends `false`:
+  the car still only holds the section limit.
+- Reading: a non-object value drops only `sectionAverage`; without a usable
+  positive `limitKph` the object is dropped; any other malformed, non-finite
+  or negative value is unknown on its own; `applied` is true only for JSON
+  `true`. The rest of the frame is unaffected. Apps before this field ignore
+  the key (`RoadScene.fromJson` reads named keys only). `schemaVersion` stays 2:
+  an optional display field does not change it.
+- Drawing (see ROAD_SCENE.md): `구간 평균 83 · 남은 3.0 km · 목표 97`, unknown parts left
+  out; `cannot_meet` shows `못 맞춤` in the target place; `start_unknown` no
+  target; `unknown` the limit only (`구간 80`). With `applied` false the target
+  is faint. Without the key, or with stale telemetry, the screen is unchanged.
+
+kovapilot 구간단속 평균(1단계 = 보기만). 구간 안에서만 보내고 밖에서는 키가 없습니다. 모르는 칸은
+빼고, `cannot_meet` 은 '못 맞춤', `start_unknown` 은 목표 없이, `unknown` 은 제한만 보입니다.
+`applied` false 면 목표 숫자를 흐리게(보기만) 그리고, 키가 없으면 화면은 지금 그대로입니다.

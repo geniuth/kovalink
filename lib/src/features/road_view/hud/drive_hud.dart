@@ -1,4 +1,5 @@
 import 'lane_guidance_strip.dart';
+import 'section_average_line.dart';
 import '../fresh_road/fresh_projection.dart';
 import 'dart:math' as math;
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
@@ -168,6 +169,12 @@ class DriveHud extends StatelessWidget {
                           unit: unit,
                         )
                   : 0,
+              sectionRowHeight:
+                  showNumbers && SectionAverageParts.of(scene, unit) != null
+                  ? SectionAverageRow.heightFor(
+                      MediaQuery.textScalerOf(context).scale(14) / 14,
+                    )
+                  : 0,
             ),
           );
         },
@@ -244,6 +251,9 @@ class DriveHud extends StatelessWidget {
           : scene.preparing
           ? '콤마 준비 중'
           : 'MANUAL';
+      // Section average: under SET / GEAR / LIMIT on wide screens, beside
+      // the speed on narrow ones, so no other instrument moves for it.
+      final section = showNumbers ? SectionAverageParts.of(scene, unit) : null;
       return DefaultTextStyle.merge(
         style: TextStyle(color: ink),
         child: Stack(
@@ -357,6 +367,15 @@ class DriveHud extends StatelessWidget {
                           ),
                       ],
                     ),
+                    if (section != null && !narrow)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: SectionAverageLine(
+                          parts: section,
+                          ink: ink,
+                          muted: muted,
+                        ),
+                      ),
                     if (scene.telemetryFresh && !scene.objectsReported)
                       Text(
                         '주변 차량 정보 확인 중',
@@ -371,6 +390,22 @@ class DriveHud extends StatelessWidget {
                 left: left,
                 top: 24,
                 child: Text(status, style: TextStyle(color: muted)),
+              ),
+            if (section != null && narrow)
+              Positioned.fromRect(
+                rect: SectionAverageLine.besideSpeed(
+                  context,
+                  left: left,
+                  top: 24,
+                  bankWidth: bankWidth,
+                  unit: unit,
+                ),
+                child: SectionAverageLine(
+                  parts: section,
+                  ink: ink,
+                  muted: muted,
+                  stacked: true,
+                ),
               ),
             Positioned(
               left: narrow ? 16 : (size.width - 220) / 2,
@@ -478,6 +513,7 @@ class DriveHud extends StatelessWidget {
 
   Widget _buildStack(HudLayout layout) {
     final small = layout.small;
+    final section = showNumbers ? SectionAverageParts.of(scene, unit) : null;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -543,15 +579,26 @@ class DriveHud extends StatelessWidget {
               builder: (context) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                children: SpeedCluster(
-                  scene: scene,
-                  unit: unit,
-                  compact: true,
-                  onSupportPressed: onSupportPressed,
-                  statusOnly: true,
-                  showObjectsNotice:
-                      !layout.portraitSignalStack && !layout.topRibbon,
-                )._status(context),
+                children: [
+                  ...SpeedCluster(
+                    scene: scene,
+                    unit: unit,
+                    compact: true,
+                    onSupportPressed: onSupportPressed,
+                    statusOnly: true,
+                    showObjectsNotice:
+                        !layout.portraitSignalStack && !layout.topRibbon,
+                  )._status(context),
+                  // Short landscape: in the left bank under the support pill.
+                  if (section != null && layout.topRibbon)
+                    Padding(
+                      padding: const EdgeInsets.only(top: HudLayout.gap),
+                      child: SectionAverageRow(
+                        parts: section,
+                        alignment: Alignment.centerLeft,
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -614,6 +661,12 @@ class DriveHud extends StatelessWidget {
             ),
           ),
         // The route follows the indicators; reported lanes follow the route.
+        // The section-average row takes the top of the route rail.
+        if (section != null && !layout.topRibbon)
+          Positioned.fromRect(
+            rect: layout.sectionRow,
+            child: SectionAverageRow(parts: section),
+          ),
         Positioned.fromRect(
           rect: layout.navigationArea,
           child: Align(
@@ -761,11 +814,18 @@ class HudLayout {
     this.textScale = 1,
     this.navigationSize,
     this.lowHeightRail = false,
+    this.sectionRowHeight = 0,
   }) : short = isShort(size);
 
   /// Landscape phone shape (see [short]).
   static bool isShort(Size size) =>
       size.height < 520 && size.width > size.height;
+
+  /// Height of the camera HUD's section-average row (0: none). The row takes
+  /// the top of the route rail and the route moves down under it; short
+  /// landscape keeps it in the left bank instead. With 0 every spot is
+  /// exactly as without a section.
+  final double sectionRowHeight;
 
   final bool lowHeightRail;
   final Size size;
@@ -964,6 +1024,20 @@ class HudLayout {
   /// Route and lane guidance share a top stack below the signal row.
   /// On wide screens the right rail also clears the speed-sign captions.
   Rect get navigationArea {
+    final slot = _navigationSlot;
+    return sectionRowHeight > 0 && !topRibbon
+        ? slot.translate(0, sectionRowHeight + gap)
+        : slot;
+  }
+
+  /// Camera HUD section-average row: the top of the route rail (see
+  /// [sectionRowHeight]).
+  Rect get sectionRow {
+    final slot = _navigationSlot;
+    return Rect.fromLTWH(slot.left, slot.top, slot.width, sectionRowHeight);
+  }
+
+  Rect get _navigationSlot {
     final width =
         navigationSize?.width ??
         navigationMaxWidth(size, lowHeightRail: lowHeightRail);

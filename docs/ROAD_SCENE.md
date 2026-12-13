@@ -110,6 +110,7 @@ All optional; older frames keep working.
 | `roadAlerts[]` `{kind speedCamera/sectionCamera/tollgate/schoolZone, distanceMeters, speedLimitKph}` | Info card rows |
 | `laneGuidance[]` `{directions[], recommended}` | Bottom lane pill |
 | `tbt` (existing) | Turn row, green turn sign (city, ≤ 1 km), destination |
+| `sectionAverage` `{limitKph, averageKph, remainingM, targetKph, state, applied, …}` | Section average line (HUD, below) |
 
 See `PROTOCOL.md` for the JSON example.
 
@@ -122,6 +123,29 @@ sign (city), lane guidance (bottom-center), import / connect / settings
 buttons (bottom-right, `KovaLinkHome`). Narrow screens (< 680 dp) stack
 the center pill and cards lower. `showNumbers` (설정 → HUD 수치) hides the
 numeric cards but keeps blinkers.
+
+### Section average (`sectionAverage`, `hud/section_average_line.dart`)
+
+Inside an enforcement section the HUD adds `구간 평균 83 · 남은 3.0 km · 목표 97`
+(`SectionAverageParts`): unknown parts are left out, `cannot_meet` shows
+`못 맞춤` in the target place, `start_unknown` drops the target, `unknown`
+shows the limit only (`구간 80`). With `applied` false (kovapilot step 1) the
+target number uses the muted text color: shown only, the car does not use it.
+Speeds follow `SpeedUnit`; the distance stays metric. Only with fresh
+telemetry and `showNumbers`; without the key nothing is drawn and no part of
+the HUD moves.
+
+- Road view (scene mode, `DriveHud.freshStyle`): the `LIMIT` text style of the
+  instrument bank. Wide screens: one line under SET / GEAR / LIMIT. Narrow
+  portrait: one part per line right of the speed number row, sized for any
+  three-digit speed. Nothing else moves; ink/muted follow the day/night colors.
+- Camera and camera-overlay modes (`DriveHud` classic stack): one line on the
+  light glass pill of the speed sign labels, at the top of the route rail
+  (below the set-speed / limit signs and the blinker row); the route card
+  moves down by that row (`HudLayout.sectionRowHeight`, also used by
+  `RoadViewScreen` for camera notices). Short landscape keeps the row in the
+  left bank under the support pill and nothing moves.
+- The demo drive has no section scene, so it sends no `sectionAverage`.
 
 ## Demo drive (`lib/src/services/demo_drive_scenario.dart`)
 
