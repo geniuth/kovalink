@@ -189,21 +189,22 @@ class DriveHud extends StatelessWidget {
       final size = box.biggest;
       final narrow = size.width < 680 && size.height >= size.width;
       final short = HudLayout.isShort(size);
-      final compactRoute = short || size.width < 380;
+      // Independent edge rails keep navigation off the central roadway.
+      const compactRoute = false;
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       final ink = night ? const Color(0xffeef1f5) : const Color(0xff202832);
       final muted = night ? const Color(0xff9aa5b3) : const Color(0xff7a8490);
-      final left = narrow ? 20.0 : 28.0;
-      final bankWidth = narrow ? size.width - left * 2 : 248.0;
+      final left = narrow ? 12.0 : 24.0;
       final navWidth = narrow
-          ? size.width - 32
-          : math.min(400.0, size.width * .40);
-      final bankHeight = 24 + 64 * math.min(scale, 1.35) + 40 + 22 * scale;
-      // Small portrait instrument wrap includes a separate LIMIT line.
-      final signalTop = narrow
-          ? bankHeight + (size.width < 380 ? 24 : 12)
-          : 16.0;
-      final navTop = narrow ? signalTop + 52 : 68.0;
+          ? (size.width - 32) * .50
+          : math.min(360.0, size.width * .34);
+      final bankWidth = narrow
+          ? math.min(
+              size.width - left - navWidth - 28,
+              (projectedEgo?.left ?? size.width / 2) - left - 8,
+            )
+          : math.min(248.0, size.width - navWidth - left - 40);
+      const navTop = 16.0;
       final navSize = NavCards.measure(
         context,
         scene,
@@ -229,9 +230,7 @@ class DriveHud extends StatelessWidget {
         projectedEgo?.top ?? size.height,
         leadTop == null ? size.height : leadTop.dy - 30,
       );
-      final routeHeight = narrow
-          ? math.max(120.0, routeBottom - navTop - 8)
-          : math.max(120.0, size.height - navTop - 8);
+      final routeHeight = math.max(120.0, routeBottom - navTop - 8);
       final layout = HudLayout(
         size,
         compact: compact,
@@ -251,183 +250,220 @@ class DriveHud extends StatelessWidget {
           : scene.preparing
           ? '콤마 준비 중'
           : 'MANUAL';
-      // Section average: under SET / GEAR / LIMIT on wide screens, beside
-      // the speed on narrow ones, so no other instrument moves for it.
+      // Section average follows SET / GEAR / LIMIT inside the left rail.
+      // It cannot collide with the independent upper-right navigation rail.
       final section = showNumbers ? SectionAverageParts.of(scene, unit) : null;
       return DefaultTextStyle.merge(
         style: TextStyle(color: ink),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (showNumbers)
-              Positioned(
-                left: left,
-                top: 24,
-                width: bankWidth,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    MediaQuery(
-                      data: MediaQuery.of(context).copyWith(
-                        textScaler: MediaQuery.textScalerOf(
-                          context,
-                        ).clamp(maxScaleFactor: 1.35),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              scene.telemetryFresh
-                                  ? '${unit.roundedFromMps(scene.speedMps)}'
-                                  : '—',
-                              key: const ValueKey('speed-number'),
-                              style: TextStyle(
-                                fontSize: 64,
-                                height: 1,
-                                fontWeight: FontWeight.w500,
-                                letterSpacing: -3,
-                                color: ink,
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 10,
-                                bottom: 6,
-                              ),
-                              child: Text(
-                                unit.label,
-                                style: TextStyle(fontSize: 14, color: muted),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      key: const ValueKey('drive-vehicle-support-chip'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onSupportPressed,
-                      child: Semantics(
-                        button: true,
-                        label: '차량 지원 기능 보기',
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 40),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              status,
-                              style: TextStyle(
-                                fontSize: 13,
-                                height: 1,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 1,
-                                color: scene.telemetryFresh && scene.engaged
-                                    ? const Color(0xff2878de)
-                                    : muted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 6,
-                      children: [
-                        Text(
-                          'SET  ${scene.telemetryFresh ? unit.roundedFromMps(scene.setSpeedMps) : '—'}',
-                          key: const ValueKey('fresh-set-speed'),
-                          style: TextStyle(fontSize: 15, height: 1, color: ink),
-                        ),
-                        Text(
-                          'GEAR ${scene.telemetryFresh ? switch (scene.gear) {
-                                  VehicleGear.park => 'P',
-                                  VehicleGear.reverse => 'R',
-                                  VehicleGear.neutral => 'N',
-                                  VehicleGear.drive => 'D',
-                                  VehicleGear.unknown => '—',
-                                } : '—'}',
-                          key: const ValueKey('gear-plate'),
-                          style: TextStyle(fontSize: 15, height: 1, color: ink),
-                        ),
-                        if (scene.speedLimitKph != null)
-                          Text(
-                            'LIMIT ${unit.fromKph(scene.speedLimitKph!).round()}',
-                            key: const ValueKey('fresh-speed-limit'),
-                            style: TextStyle(
-                              fontSize: 15,
-                              height: 1,
-                              color: ink,
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (section != null && !narrow)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: SectionAverageLine(
-                          parts: section,
-                          ink: ink,
-                          muted: muted,
-                        ),
-                      ),
-                    if (scene.telemetryFresh && !scene.objectsReported)
-                      Text(
-                        '주변 차량 정보 확인 중',
-                        key: const ValueKey('objects-unavailable'),
-                        style: TextStyle(fontSize: 12, height: 1, color: muted),
-                      ),
-                  ],
-                ),
-              ),
-            if (!showNumbers)
-              Positioned(
-                left: left,
-                top: 24,
-                child: Text(status, style: TextStyle(color: muted)),
-              ),
-            if (section != null && narrow)
-              Positioned.fromRect(
-                rect: SectionAverageLine.besideSpeed(
-                  context,
-                  left: left,
-                  top: 24,
-                  bankWidth: bankWidth,
-                  unit: unit,
-                ),
-                child: SectionAverageLine(
-                  parts: section,
-                  ink: ink,
-                  muted: muted,
-                  stacked: true,
-                ),
-              ),
             Positioned(
-              left: narrow ? 16 : (size.width - 220) / 2,
-              top: signalTop,
-              width: narrow ? size.width - 32 : 220,
-              height: 44,
-              child: SignalPill(scene: scene, compact: true, night: night),
-            ),
-            if (!narrow)
-              Positioned(
-                right: 24,
-                top: 28,
-                child: Text(
-                  'KOVA / ROAD',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 2,
-                  ),
-                ),
+              left: left,
+              top: 16,
+              width: bankWidth,
+              height: narrow
+                  ? 48 + SignalPill.groupedLightHeight(context)
+                  : SignalPill.groupedLightHeight(context),
+              child: SignalPill(
+                scene: scene,
+                compact: true,
+                night: night,
+                groupedLeft: true,
               ),
+            ),
+            Positioned(
+              left: left,
+              top:
+                  24 +
+                  (narrow ? 48 : 0) +
+                  SignalPill.groupedLightHeight(context),
+              width: bankWidth,
+              bottom: lowHeightRail
+                  ? 56
+                  : bottomControlsReserved
+                  ? 8
+                  : HudLayout.buttonsClear +
+                        MediaQuery.paddingOf(context).bottom,
+              child: SingleChildScrollView(
+                key: const ValueKey('fresh-instruments-scroll'),
+                child: showNumbers
+                    ? Wrap(
+                        spacing: 16,
+                        runSpacing: 6,
+                        children: [
+                          SizedBox(
+                            width: short ? 110 : bankWidth,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MediaQuery(
+                                  data: MediaQuery.of(context).copyWith(
+                                    textScaler: MediaQuery.textScalerOf(
+                                      context,
+                                    ).clamp(maxScaleFactor: 1.35),
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          scene.telemetryFresh
+                                              ? '${unit.roundedFromMps(scene.speedMps)}'
+                                              : '—',
+                                          key: const ValueKey('speed-number'),
+                                          style: TextStyle(
+                                            fontSize: 64,
+                                            height: 1,
+                                            fontWeight: FontWeight.w500,
+                                            letterSpacing: -3,
+                                            color: ink,
+                                          ),
+                                        ),
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            left: 10,
+                                            bottom: 6,
+                                          ),
+                                          child: Text(
+                                            unit.label,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: muted,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  key: const ValueKey(
+                                    'drive-vehicle-support-chip',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: onSupportPressed,
+                                  child: Semantics(
+                                    button: true,
+                                    label: '차량 지원 기능 보기',
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 40,
+                                      ),
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          status,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            height: 1,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 1,
+                                            color:
+                                                scene.telemetryFresh &&
+                                                    scene.engaged
+                                                ? const Color(0xff2878de)
+                                                : muted,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            width: short ? bankWidth - 126 : bankWidth,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 6,
+                                  children: [
+                                    Text(
+                                      'SET  ${scene.telemetryFresh ? unit.roundedFromMps(scene.setSpeedMps) : '—'}',
+                                      key: const ValueKey('fresh-set-speed'),
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        height: 1,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    Text(
+                                      'GEAR ${scene.telemetryFresh ? switch (scene.gear) {
+                                              VehicleGear.park => 'P',
+                                              VehicleGear.reverse => 'R',
+                                              VehicleGear.neutral => 'N',
+                                              VehicleGear.drive => 'D',
+                                              VehicleGear.unknown => '—',
+                                            } : '—'}',
+                                      key: const ValueKey('gear-plate'),
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        height: 1,
+                                        color: ink,
+                                      ),
+                                    ),
+                                    if (scene.speedLimitKph != null)
+                                      Text(
+                                        'LIMIT ${unit.fromKph(scene.speedLimitKph!).round()}',
+                                        key: const ValueKey(
+                                          'fresh-speed-limit',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          height: 1,
+                                          color: ink,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            width: bankWidth,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (section != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: SectionAverageLine(
+                                      parts: section,
+                                      ink: ink,
+                                      muted: muted,
+                                      stacked: narrow,
+                                    ),
+                                  ),
+                                if (scene.telemetryFresh &&
+                                    !scene.objectsReported)
+                                  Text(
+                                    '주변 차량 정보 확인 중',
+                                    key: const ValueKey('objects-unavailable'),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1,
+                                      color: muted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : Text(status, style: TextStyle(color: muted)),
+              ),
+            ),
             Positioned(
               right: 16,
               top: navTop,
@@ -481,6 +517,7 @@ class DriveHud extends StatelessWidget {
                         ],
                 ),
                 child: _FreshNavigationScroll(
+                  key: const ValueKey('fresh-navigation-rail'),
                   maxHeight: routeHeight,
                   overflow: navSize.height > routeHeight,
                   scene: scene,
@@ -694,6 +731,7 @@ class _FreshNavigationScroll extends StatefulWidget {
     required this.child,
     required this.scene,
     required this.pinLanes,
+    super.key,
   });
   final RoadScene scene;
   final bool pinLanes;
@@ -1586,16 +1624,25 @@ class SignalPill extends StatelessWidget {
     required this.scene,
     required this.compact,
     this.night = false,
+    this.groupedLeft = false,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
 
+  /// Fresh road: adjacent arrows at the left, stable traffic slot after them.
+  final bool groupedLeft;
+
   /// The whole row, blinkers included; narrower only if the screen is.
   final bool night;
   static const width = 300.0;
   static const height = 44.0;
+
+  static double groupedLightHeight(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return math.max(44, math.max(22, scaler.scale(14)) + scaler.scale(12) + 4);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1608,6 +1655,101 @@ class SignalPill extends StatelessWidget {
     final signal = scene.trafficSignal;
     final distance = signal?.distanceMeters;
     final showSignal = signal != null && (distance == null || distance >= 0);
+    if (groupedLeft) {
+      Widget arrows() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _BlinkerTile(
+            child: BlinkerArrow(
+              Icons.arrow_back_rounded,
+              key: const ValueKey('blinker-left'),
+              color: arrow(scene.leftBlinker),
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 6),
+          _BlinkerTile(
+            child: BlinkerArrow(
+              Icons.arrow_forward_rounded,
+              key: const ValueKey('blinker-right'),
+              color: arrow(scene.rightBlinker),
+              size: 24,
+            ),
+          ),
+        ],
+      );
+      Widget light() => showSignal
+          ? _Pill(
+              key: const ValueKey('traffic-light-slot'),
+              radius: 8,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      TrafficLightGlyph(signal: signal),
+                      if (signal.remainingSeconds != null)
+                        Flexible(
+                          child: Text(
+                            '${signal.remainingSeconds}초',
+                            maxLines: 1,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1,
+                              fontWeight: FontWeight.w700,
+                              color: HudColors.ink,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (distance != null)
+                    Text(
+                      '신호등 ${formatDistance(distance)}',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        height: 1,
+                        color: HudColors.muted,
+                      ),
+                    ),
+                ],
+              ),
+            )
+          : const SizedBox.shrink();
+      return LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < 220) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                arrows(),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: groupedLightHeight(context),
+                  width: box.maxWidth,
+                  child: light(),
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              arrows(),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: groupedLightHeight(context),
+                  child: light(),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) => SizedBox(
         width: math.min(width, box.maxWidth),
