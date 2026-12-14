@@ -10,6 +10,9 @@ Pass the original producer RoadScene. Production rendering consumes scene.render
 
 ## Geometry and cost
 
+Rear lane-paint display continuation (2026-12-14): only the lane painter extends valid, increasing near-ego lane points to x=-12m at the nearest observed lateral position and height. Near-ego means first x <=5m (explicit conservative display policy); far-only, absent, malformed and already-long-enough lines are not extended. Every source point and forward dash phase is preserved. This is cosmetic paint, not rear sensing. Surface, edges, planned path, camera overlay and raw telemetry remain unchanged. Constant lateral continuation can make a tangent kink at the first curved sample. This narrow exception supersedes historical statements below about not extending lane paint; road surface is still not extended.
+
+
 - Meter-space elevated perspective camera, 16m behind ego front bumper / 10m high, 0.28rad downward pitch. Ego occupies x=-4.6..0; object rear is reported distance, rotating about its measured center if heading exists.
 - Near-plane segment and polygon clipping precedes perspective divide. Canvas clips to viewport. Objects wholly outside the camera/viewport naturally cannot be seen; no arbitrary object count or range cap.
 - Road surface only between observed boundary pair over their overlap, preserving the union of breakpoints. No path extrapolation, steering-derived road, invented scenery, or hidden source smoothing.

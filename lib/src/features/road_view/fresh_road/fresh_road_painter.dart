@@ -1,3 +1,4 @@
+import 'fresh_lane_display.dart';
 import '../../../services/vehicle_model_repository.dart';
 import 'fresh_ego_model.dart';
 import 'package:kovalink/src/models/road_lane_color.dart';
@@ -324,12 +325,27 @@ class FreshRoadPainter extends CustomPainter {
   }
 
   void _lane(Canvas c, FreshProjection p, LaneLine lane, Color color) {
+    final extended = freshLaneDisplayPoints(lane.points);
+    if (!identical(extended, lane.points)) {
+      _laneGeometry(
+        c,
+        p,
+        lane.withGeometry([extended.first, lane.points.first]),
+        color,
+      );
+    }
+    // Keep original path batching and rasterization untouched.
+    _laneGeometry(c, p, lane, color);
+  }
+
+  void _laneGeometry(Canvas c, FreshProjection p, LaneLine lane, Color color) {
+    final points = lane.points;
     if (lane.style == LaneLineStyle.doubleSolid) {
       for (final shift in [-.10, .10]) {
         _line(
           c,
           p,
-          lane.points
+          points
               .map(
                 (v) => ScenePoint(
                   forwardMeters: v.forwardMeters,
@@ -345,13 +361,13 @@ class FreshRoadPainter extends CustomPainter {
       return;
     }
     if (lane.style != LaneLineStyle.dashed) {
-      _line(c, p, lane.points, color, 1.4);
+      _line(c, p, points, color, 1.4);
       return;
     }
     // Metric dash subdivision with a constant bound per source segment.
     // Dashes are anchored in road meters, not screen-space guessed spacing.
-    for (var i = 1; i < lane.points.length; i++) {
-      final a = lane.points[i - 1], b = lane.points[i];
+    for (var i = 1; i < points.length; i++) {
+      final a = points[i - 1], b = points[i];
       final segment = p.segment(a, b);
       if (segment == null) continue;
       final dx = b.forwardMeters - a.forwardMeters;
