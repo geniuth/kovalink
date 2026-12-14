@@ -24,23 +24,41 @@ void main() {
       expect(freshLaneDisplayPoints(out), same(out));
     },
   );
-  test(
-    'no invented lines across absent invalid distant or unordered input',
-    () {
-      for (final raw in <List<ScenePoint>>[
-        [],
-        [pt(0)],
-        [pt(6), pt(10)],
-        [pt(0), pt(0)],
-        [pt(2), pt(1)],
-        [pt(double.nan), pt(2)],
-        [pt(0), pt(2, double.infinity)],
-        [pt(-20), pt(0)],
-      ]) {
-        expect(freshLaneDisplayPoints(raw), same(raw));
-      }
-    },
-  );
+  test('no invented lines across absent invalid or unordered input', () {
+    for (final raw in <List<ScenePoint>>[
+      [],
+      [pt(0)],
+      [pt(0), pt(0)],
+      [pt(2), pt(1)],
+      [pt(double.nan), pt(2)],
+      [pt(0), pt(2, double.infinity)],
+      [pt(-20), pt(0)],
+    ]) {
+      expect(freshLaneDisplayPoints(raw), same(raw));
+    }
+  });
+  test('all lanes including distant starts extend and retain height', () {
+    for (final x in [5.0, 6.0, 20.0, 100.0]) {
+      final first = ScenePoint(forwardMeters: x, leftMeters: 5.4, upMeters: .7);
+      final raw = [
+        first,
+        ScenePoint(forwardMeters: x + 8, leftMeters: 5.5, upMeters: .8),
+      ];
+      final out = freshLaneDisplayPoints(raw);
+      expect(out.first.forwardMeters, -12);
+      expect(out.first.leftMeters, 5.4);
+      expect(out.first.upMeters, .7);
+      expect(out[1], same(first));
+      expect(raw.length, 2);
+    }
+    final already = [pt(-12), pt(0)];
+    expect(freshLaneDisplayPoints(already), same(already));
+    final invalid = [
+      ScenePoint(forwardMeters: 0, leftMeters: 1, upMeters: double.nan),
+      pt(8),
+    ];
+    expect(freshLaneDisplayPoints(invalid), same(invalid));
+  });
   test('partly rear observed lane keeps its existing points', () {
     final raw = [pt(-4, -1.8), pt(2, -1.6)];
     final out = freshLaneDisplayPoints(raw);

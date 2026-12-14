@@ -86,13 +86,13 @@ class FreshRoadPainter extends CustomPainter {
     }
 
     for (final edge in layers.lanes ? scene.roadEdges : <List<ScenePoint>>[]) {
-      _line(
-        canvas,
-        camera,
-        edge,
-        night ? const Color(0xff69767b) : const Color(0xffbbc0c5),
-        1.8,
-      );
+      final color = night ? const Color(0xff69767b) : const Color(0xffbbc0c5);
+      final extended = freshLaneDisplayPoints(edge);
+      if (!identical(extended, edge)) {
+        _line(canvas, camera, [extended.first, edge.first], color, 1.8);
+      }
+      // Preserve the observed boundary path and road-surface geometry.
+      _line(canvas, camera, edge, color, 1.8);
     }
     if (layers.path && scene.plannedPathReported) _plannedPath(canvas, camera);
     for (final lane in layers.lanes ? lanes : <LaneLine>[]) {
