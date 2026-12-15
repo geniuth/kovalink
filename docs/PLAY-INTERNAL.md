@@ -2,7 +2,7 @@
 
 ## 흐름
 
-`master`의 검증된 변경을 `release` 브랜치에 병합하면 GitHub Actions가 분석/테스트 → 업로드 키로 서명한 ARM64 AAB → Google Play **internal** 트랙 게시를 실행한다. production 트랙은 사용하지 않는다. `release`에 대한 모든 push가 트리거이므로 PR 병합만 허용하려면 GitHub branch protection으로 직접 push를 제한한다. `play-internal` Environment의 deployment branch도 `release`만 허용한다. 자동 게시를 원하면 환경 수동 승인자를 설정하지 않는다.
+`master`의 검증된 변경을 `release` 브랜치에 병합하면 GitHub Actions가 분석/테스트 → 업로드 키로 서명한 ARM64 AAB → Google Play **internal** 트랙 게시를 실행한다. production 트랙은 사용하지 않는다. 최초 설정 중에는 `PLAY_AUTO_UPLOAD`가 없으므로 push로 서명 AAB만 만들고 게시하지 않는다. 첫 Console 등록 후 `play-internal` Environment variable `PLAY_AUTO_UPLOAD=true`로 자동 게시를 활성화한다. 수동 실행에서 `upload=true`를 명시하면 해당 실행은 게시한다. `release`에 대한 모든 push가 트리거이므로 PR 병합만 허용하려면 GitHub branch protection으로 직접 push를 제한한다. `play-internal` Environment의 deployment branch도 `release`만 허용한다. 자동 게시를 원하면 환경 수동 승인자를 설정하지 않는다.
 
 - Flutter 3.44.8, JDK17, Android SDK36 / NDK28.2 / CMake3.22.1 고정.
 - `pubspec.yaml`의 버전 이름을 사용. Play versionCode는 이 workflow의 `1000 + github.run_number`이다. 최초 코드보다 이미 Play에 등록한 코드가 크면 이 offset을 먼저 올린다. workflow 이름/파일 재생성으로 counter가 초기화될 때도 조정한다. 동일 run 재실행은 같은 코드라 업로드가 이미 성공했다면 다시 업로드하지 않는다.
@@ -29,8 +29,8 @@
    - `ANDROID_KEY_ALIAS` (`androiddebugkey` 불가)
    - `ANDROID_KEY_PASSWORD`
    - `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: 서비스 계정 JSON 전체
-5. 최초 Console 등록은 수동 AAB 업로드가 필요할 수 있다. workflow를 기본 브랜치 `master`에 먼저 병합해야 수동 실행이 가능하다. 설정이 끝난 후 `release` 브랜치를 만들고 `workflow_dispatch`의 `upload=false`로 실행해 signed AAB artifact를 내려받는다. 이 최초 브랜치 push도 자동 upload를 시도하므로 첫 업로드 전 API의 package-not-found 실패는 예상 가능하다. 실패 전에 생성된 signed AAB artifact를 사용한다. Console에서 첫 내부 테스트 릴리즈·테스터 그룹·참여 링크를 준비한다.
-6. 이후 `release` 병합으로 자동 업로드한다. 기존 코드로 수동 첫 업로드했다면 같은 workflow run으로 다시 게시하지 말고 새 run을 생성한다. 최초 앱 상태에서는 API의 completed 게시가 거절될 수 있으므로 Console의 초기 설정·초기 릴리즈 완료 후 재시도한다.
+5. 최초 Console 등록은 수동 AAB 업로드가 필요할 수 있다. workflow를 기본 브랜치 `master`에 먼저 병합해야 수동 실행이 가능하다. 설정이 끝난 후 `release` 브랜치를 만들고 `workflow_dispatch`의 `upload=false`로 실행해 signed AAB artifact를 내려받는다. 최초 브랜치 push도 빌드하지만 `PLAY_AUTO_UPLOAD` 미설정이면 API 게시를 하지 않는다. 생성된 signed AAB artifact를 사용한다. Console에서 첫 내부 테스트 릴리즈·테스터 그룹·참여 링크를 준비한다.
+6. 최초 Console 내부 테스트 등록이 완료되면 `play-internal` Environment variable `PLAY_AUTO_UPLOAD`를 `true`로 설정한다. 이후 `release` 병합으로 자동 업로드한다. 기존 코드로 수동 첫 업로드했다면 같은 workflow run으로 다시 게시하지 말고 새 run을 생성한다. 최초 앱 상태에서는 API의 completed 게시가 거절될 수 있으므로 Console의 초기 설정·초기 릴리즈 완료 후 재시도한다.
 
 ## 검증과 보안
 
