@@ -252,7 +252,8 @@ uses the built-in renderer with reference dimensions instead of failing.
   Original "Volkswagen ID.4 Pro (2025)" by geyges on Sketchfab (Sketchfab
   Standard license, not open source), taken from carrot-ha's `vehicle.glb`
   as used by MyID4 and converted with `tool/vehicle_packs/convert_id4.mjs`
-  (exterior only, about 18.9k triangles). See its `LICENSE.md`.
+  (exterior only, about 18.3k triangles, manufacturer marks removed). See its
+  `LICENSE.md`.
 
 ## Automatic choice for the recognized car
 

@@ -10,11 +10,14 @@
   (https://github.com/helico717/carrot-ha), as embedded in the MyID4 app
   (`app/src/main/assets/vehicle3d/vehicle-model.js`).
 - KovaLink conversion (`tool/vehicle_packs/convert_id4.mjs`): interior,
-  brakes, door/tailgate mechanisms, animations, transparent lamp covers and the
-  separate front logo mesh removed; meshopt/quantization decoded; WebP base
+  brakes, door/tailgate mechanisms, animations and transparent lamp covers
+  removed; meshopt/quantization decoded; WebP base
   color textures converted to PNG (max 512 px), other texture maps dropped;
-  geometry simplified to about 18.9k triangles; re-oriented to
+  geometry simplified to about 18.3k triangles; re-oriented to
   RH_Y_UP_Z_FORWARD with the origin at the rear axle on the ground; materials
   renamed to KovaLink roles (KL_BodyPaint, KL_Glass, KL_Tail, KL_Brake, ...).
-- Manufacturer marks that remain in the textures (wheel caps, badges) belong to
-  their owner.
+- Manufacturer marks removed: the front and rear VW emblems, the rear "ID.4"
+  lettering and both licence plate holder marks are deleted from the geometry
+  (the front emblem opening is closed with a plain dark panel); the wheel
+  centre cap is painted plain dark and the tyre sidewall lettering is
+  repainted in the wheel and tyre textures.
