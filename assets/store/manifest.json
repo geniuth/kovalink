@@ -1,0 +1,74 @@
+[
+  {
+    "path": "apple/app-icon-1024.png",
+    "width": 1024,
+    "height": 1024,
+    "mode": "RGB",
+    "bytes": 34516,
+    "sha256": "c930e642683baf77caa059b1c5f6eddacd1edc70b9e7cca0c56d61629b8f01dd"
+  },
+  {
+    "path": "google-play/app-icon-512.png",
+    "width": 512,
+    "height": 512,
+    "mode": "RGBA",
+    "bytes": 17993,
+    "sha256": "b7d86df994217f814af6abf0723b1c80a86a76a1c87f0da43034d5afbed4c212"
+  },
+  {
+    "path": "google-play/feature-graphic-ko-KR-1024x500.png",
+    "width": 1024,
+    "height": 500,
+    "mode": "RGB",
+    "bytes": 89372,
+    "sha256": "f4d4e643cc5eb2e4d94d51221486ff5c5a22555351e2f0172e768792a5c4af4c"
+  },
+  {
+    "path": "google-play/phone-ko-KR/01-road-day.png",
+    "width": 1080,
+    "height": 1920,
+    "mode": "RGB",
+    "bytes": 119339,
+    "sha256": "681a22d99df7772ad13707f2b7d9a015d374245410b7110fe63fbe236eb5e7df"
+  },
+  {
+    "path": "google-play/phone-ko-KR/02-road-night.png",
+    "width": 1080,
+    "height": 1920,
+    "mode": "RGB",
+    "bytes": 132229,
+    "sha256": "de2ac4fa4a04cd88b964e0b8c8fbda1e4e8cee3b88b38e4c612c813b917aaeba"
+  },
+  {
+    "path": "google-play/phone-ko-KR/03-settings.png",
+    "width": 1080,
+    "height": 1920,
+    "mode": "RGB",
+    "bytes": 136555,
+    "sha256": "f1701acad6688672667edce9e9842d772afa93649c7de62f20dcc3cc1268012a"
+  },
+  {
+    "path": "google-play/phone-ko-KR/04-road-city.png",
+    "width": 1080,
+    "height": 1920,
+    "mode": "RGB",
+    "bytes": 136795,
+    "sha256": "12e2841e8cf2f2ba214a094e55a841620cda816be7e91f48da93d7531bfa048b"
+  },
+  {
+    "path": "preview-contact-sheet.jpg",
+    "width": 1200,
+    "height": 910,
+    "mode": "RGB",
+    "bytes": 132528,
+    "sha256": "5695aee63c86421f963a8015ad08b06236d0755c89022ee336dc7bed01ed7aeb"
+  },
+  {
+    "path": "source/app-icon-master-1024.png",
+    "width": 1024,
+    "height": 1024,
+    "mode": "RGB",
+    "bytes": 34516,
+    "sha256": "c930e642683baf77caa059b1c5f6eddacd1edc70b9e7cca0c56d61629b8f01dd"
+  }
+]
