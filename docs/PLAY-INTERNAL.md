@@ -43,3 +43,11 @@
 - 실패한 Actions 로그를 확인하고 버전코드 중복, 업로드 인증서 불일치, 초기 앱 등록/권한 누락을 구분한다.
 - API 업로드 성공 후 Console internal 트랙에 해당 versionCode가 나타나는지 확인한다.
 - Console의 테스터 참여 URL로 실제 설치/업데이트 검증한다. GitHub AAB artifact는 직접 설치하는 APK가 아니다.
+
+## 한국어 출시노트 자동 생성
+
+`tool/play_release_notes.py`는 직전 실제 업로드 성공 이후 앱 입력(lib/assets/android/ios/third_party/pubspec) 변경 커밋의 검토된 한국어 제목을 중복 제거·축약하여 `whatsnew-ko-KR`에 500자 이내로 저장한다. 기능 개선을 추측하거나 CI 변경을 앱 기능으로 설명하지 않는다. 앱 변경이 없으면 배포 절차만 변경했다고 명시한다. 앱 커밋은 한국어 제목을 사용하며, 영문만 있는 앱 커밋이나 제목 없는 merge-only 앱 변경은 게시 전 실패한다.
+
+첫 기준은 소유자가 수동 AAB 업로드 완료를 확인한 `39d9af2fc3416296a0da3e4af17ce9f525e4e8c5`이다. 이후 같은 workflow의 실제 업로드 단계 성공 SHA를 찾는다. build-only 성공은 제외하고, 게시 후 cleanup 실패 및 이전 attempt 게시 성공도 반영한다. API 실패·조회 상한·비조상 SHA는 게시하지 않고 오류로 종료한다. Actions 게시 이력을 삭제하면 수동 최초 기준으로 돌아갈 수 있어 이전 항목이 재포함될 수 있으므로 이력 삭제 전 기준을 갱신한다.
+
+출시노트와 기준 SHA/원본 제목은 서명 AAB artifact에 함께 보관한다. 텍스트는 UTF-8, 확장자·Console용 언어 태그 없이 전달한다. 내부 트랙 API 게시 성공과 실기기 설치 검증은 별개다.
