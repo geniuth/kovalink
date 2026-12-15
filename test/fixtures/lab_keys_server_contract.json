@@ -1,0 +1,294 @@
+{
+  "provenance": {
+    "generator": "generate-lab-key-contract.py (retained with server report)",
+    "source": "/home/ec2-user/kova/wt/checker-lab-key-removal-server-1215/openpilot/kovapilot/gateway/lab_access.py",
+    "sourceSha256": "6aaaa887152ea36b556ea375aa69b39e8261ee4828239fe418d272c07aa725c1",
+    "paramsLibrarySha256": "1e71025c80be70812de8f67fc246bf04099e391a54e409988c367461ea168ce5",
+    "methods": [
+      "LabAccess._keys_document",
+      "LabAccess.list_keys",
+      "LabAccess.remove_key"
+    ],
+    "dataPolicy": "Deterministic synthetic ED25519 public wire blobs only; no private keys, shipped keys, device access or credentials.",
+    "storage": "Real native Params in owned TemporaryDirectory; exact-byte and SSH invariance assertions passed; directory removed."
+  },
+  "cases": [
+    {
+      "name": "list_options_duplicates_and_unreadable",
+      "removal": false,
+      "request": null,
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "keys": [
+          {
+            "id": "353a816cde85d538283c47540c4442918c493b77fe43fa094515510edc3e957b",
+            "fingerprint": "SHA256:ydOnl/sb2ptIif7KfQvT8D5TTzSeIZVWeBdqOIhGRsg",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": true,
+            "occurrences": 2
+          },
+          {
+            "id": "06a33ed20fd1991ceeced88382de6cf0e3f5bc51d9c57e14d0be7eb88c942e0b",
+            "fingerprint": "SHA256:pPUCCthHTcezMkb9A+5Y/VfYUMJyVRMavAvmZ2wuiEw",
+            "type": "ssh-ed25519",
+            "comment": null,
+            "restricted": false,
+            "occurrences": 1
+          },
+          {
+            "id": "501c0e848e1a93cebff2983a3d145efc16a41abf1211d804eea634f6b4571700",
+            "fingerprint": "SHA256:R+xIcnrqD2t4u7mJadcpHmzREblrwJ1byemlyO8f/9Q",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": false,
+            "occurrences": 1
+          }
+        ],
+        "unreadableLines": 1,
+        "canChange": true,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        }
+      },
+      "proof": {
+        "beforeSha256": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "afterSha256": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "beforeBytes": 469,
+        "afterBytes": 469,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "read_only_unsafe_state",
+      "removal": false,
+      "request": null,
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "keys": [
+          {
+            "id": "353a816cde85d538283c47540c4442918c493b77fe43fa094515510edc3e957b",
+            "fingerprint": "SHA256:ydOnl/sb2ptIif7KfQvT8D5TTzSeIZVWeBdqOIhGRsg",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": true,
+            "occurrences": 2
+          },
+          {
+            "id": "06a33ed20fd1991ceeced88382de6cf0e3f5bc51d9c57e14d0be7eb88c942e0b",
+            "fingerprint": "SHA256:pPUCCthHTcezMkb9A+5Y/VfYUMJyVRMavAvmZ2wuiEw",
+            "type": "ssh-ed25519",
+            "comment": null,
+            "restricted": false,
+            "occurrences": 1
+          },
+          {
+            "id": "501c0e848e1a93cebff2983a3d145efc16a41abf1211d804eea634f6b4571700",
+            "fingerprint": "SHA256:R+xIcnrqD2t4u7mJadcpHmzREblrwJ1byemlyO8f/9Q",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": false,
+            "occurrences": 1
+          }
+        ],
+        "unreadableLines": 1,
+        "canChange": false,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        }
+      },
+      "proof": {
+        "beforeSha256": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "afterSha256": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "beforeBytes": 469,
+        "afterBytes": 469,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "remove_restricted_duplicate_group",
+      "removal": true,
+      "request": {
+        "id": "353a816cde85d538283c47540c4442918c493b77fe43fa094515510edc3e957b",
+        "revision": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "confirmLast": false
+      },
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "5e3b16dda16afcaf91410b3e0747b7eee0e1f23491e9b7a7d80d4ba0c7b19888",
+        "keys": [
+          {
+            "id": "06a33ed20fd1991ceeced88382de6cf0e3f5bc51d9c57e14d0be7eb88c942e0b",
+            "fingerprint": "SHA256:pPUCCthHTcezMkb9A+5Y/VfYUMJyVRMavAvmZ2wuiEw",
+            "type": "ssh-ed25519",
+            "comment": null,
+            "restricted": false,
+            "occurrences": 1
+          },
+          {
+            "id": "501c0e848e1a93cebff2983a3d145efc16a41abf1211d804eea634f6b4571700",
+            "fingerprint": "SHA256:R+xIcnrqD2t4u7mJadcpHmzREblrwJ1byemlyO8f/9Q",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": false,
+            "occurrences": 1
+          }
+        ],
+        "unreadableLines": 1,
+        "canChange": true,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        },
+        "changed": {
+          "removed": 2,
+          "alreadyAbsent": false
+        }
+      },
+      "proof": {
+        "beforeSha256": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "afterSha256": "5e3b16dda16afcaf91410b3e0747b7eee0e1f23491e9b7a7d80d4ba0c7b19888",
+        "beforeBytes": 469,
+        "afterBytes": 217,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "idempotent_absent_with_old_revision",
+      "removal": true,
+      "request": {
+        "id": "353a816cde85d538283c47540c4442918c493b77fe43fa094515510edc3e957b",
+        "revision": "9152185a4713a68c9676716a354db2e04cc8e5907fa6bacc773edcf29b677f7f",
+        "confirmLast": false
+      },
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "5e3b16dda16afcaf91410b3e0747b7eee0e1f23491e9b7a7d80d4ba0c7b19888",
+        "keys": [
+          {
+            "id": "06a33ed20fd1991ceeced88382de6cf0e3f5bc51d9c57e14d0be7eb88c942e0b",
+            "fingerprint": "SHA256:pPUCCthHTcezMkb9A+5Y/VfYUMJyVRMavAvmZ2wuiEw",
+            "type": "ssh-ed25519",
+            "comment": null,
+            "restricted": false,
+            "occurrences": 1
+          },
+          {
+            "id": "501c0e848e1a93cebff2983a3d145efc16a41abf1211d804eea634f6b4571700",
+            "fingerprint": "SHA256:R+xIcnrqD2t4u7mJadcpHmzREblrwJ1byemlyO8f/9Q",
+            "type": "ssh-ed25519",
+            "comment": "합성 옵션",
+            "restricted": false,
+            "occurrences": 1
+          }
+        ],
+        "unreadableLines": 1,
+        "canChange": true,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        },
+        "changed": {
+          "removed": 0,
+          "alreadyAbsent": true
+        }
+      },
+      "proof": {
+        "beforeSha256": "5e3b16dda16afcaf91410b3e0747b7eee0e1f23491e9b7a7d80d4ba0c7b19888",
+        "afterSha256": "5e3b16dda16afcaf91410b3e0747b7eee0e1f23491e9b7a7d80d4ba0c7b19888",
+        "beforeBytes": 217,
+        "afterBytes": 217,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "last_removal_empty",
+      "removal": true,
+      "request": {
+        "id": "7de6e9e5c03c9723b3ad17b3215c5e0ec5eadfb1457da187e7c405c45856af00",
+        "revision": "abb1c434bc22a6acfb44bdf586e67a56570b30a36d615eee5c3ac08eb982c7e3",
+        "confirmLast": true
+      },
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "keys": [],
+        "unreadableLines": 0,
+        "canChange": true,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        },
+        "changed": {
+          "removed": 2,
+          "alreadyAbsent": false
+        }
+      },
+      "proof": {
+        "beforeSha256": "abb1c434bc22a6acfb44bdf586e67a56570b30a36d615eee5c3ac08eb982c7e3",
+        "afterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "beforeBytes": 194,
+        "afterBytes": 0,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "list_empty_after_last_removal",
+      "removal": false,
+      "request": null,
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "keys": [],
+        "unreadableLines": 0,
+        "canChange": true,
+        "ssh": {
+          "enabled": true,
+          "user": "comma"
+        }
+      },
+      "proof": {
+        "beforeSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "afterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "beforeBytes": 0,
+        "afterBytes": 0,
+        "sshFileSha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"
+      }
+    },
+    {
+      "name": "last_removal_remaining_unreadable",
+      "removal": true,
+      "request": {
+        "id": "7de6e9e5c03c9723b3ad17b3215c5e0ec5eadfb1457da187e7c405c45856af00",
+        "revision": "5efbcd33f02a4da2e7e84bf6a5a8a982b7b6d6d97105401de20cd3bbd2ababe0",
+        "confirmLast": true
+      },
+      "response": {
+        "keyManagementSupported": true,
+        "revision": "5b493dca72883ff7ff41001ea0bd819769f01862b7cceed9f6ea1093417ab3da",
+        "keys": [],
+        "unreadableLines": 1,
+        "canChange": true,
+        "ssh": {
+          "enabled": false,
+          "user": "comma"
+        },
+        "changed": {
+          "removed": 2,
+          "alreadyAbsent": false
+        }
+      },
+      "proof": {
+        "beforeSha256": "5efbcd33f02a4da2e7e84bf6a5a8a982b7b6d6d97105401de20cd3bbd2ababe0",
+        "afterSha256": "5b493dca72883ff7ff41001ea0bd819769f01862b7cceed9f6ea1093417ab3da",
+        "beforeBytes": 212,
+        "afterBytes": 18,
+        "sshFileSha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"
+      }
+    }
+  ]
+}

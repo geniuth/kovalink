@@ -134,6 +134,14 @@ class FakeWifiGateway {
   /// network sees it.
   bool vpnDrop = false;
 
+  bool labKeyManagementSupported = false;
+  Object? labKeyListing;
+  Object? labKeyRemoval;
+  int labKeyCode = 200;
+  String labKeyError = 'lab_access_keys_changed';
+  Duration labKeyDelay = Duration.zero;
+  int labKeyReads = 0;
+  final labKeyRemoveBodies = <Map<String, dynamic>>[];
   bool labCustomSupported = false;
   String? labCustomFingerprint;
   String? labFingerprintOverride;
@@ -251,6 +259,31 @@ class FakeWifiGateway {
             'remainingAttempts': 4,
           },
         });
+      case ('GET', '/v1/lab-access/keys'):
+      case ('POST', '/v1/lab-access/keys/remove'):
+        if (!owner) return _error(request, 403, 'forbidden');
+        if (!labKeyManagementSupported) {
+          return _error(request, 404, 'unsupported');
+        }
+        if (request.method == 'GET') {
+          labKeyReads++;
+        } else {
+          labKeyRemoveBodies.add(
+            jsonDecode(await utf8.decodeStream(request))
+                as Map<String, dynamic>,
+          );
+        }
+        if (labKeyDelay != Duration.zero) {
+          await Future<void>.delayed(labKeyDelay);
+        }
+        if (request.method == 'POST' && labKeyCode != 200) {
+          return _error(request, labKeyCode, labKeyError);
+        }
+        return _json(
+          request,
+          200,
+          (request.method == 'POST' ? labKeyRemoval : labKeyListing) ?? {},
+        );
       case ('GET', '/v1/lab-access'):
       case ('POST', '/v1/lab-access/install'):
       case ('POST', '/v1/lab-access/keys'):
@@ -283,6 +316,7 @@ class FakeWifiGateway {
         final custom = request.uri.path.endsWith('/keys');
         return _json(request, 200, {
           'customKeysSupported': labCustomSupported,
+          if (labKeyManagementSupported) 'keyManagementSupported': true,
           'key': {
             'state': custom
                 ? 'installed'

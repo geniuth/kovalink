@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/connect/registered_lab_keys_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/connect/custom_public_key_dialog.dart';
 import 'package:kovalink/src/network/ssh_public_key.dart';
@@ -142,6 +143,17 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
     }
   }
 
+  Future<void> _manageKeys() async {
+    if (_busy || !_current || _status?.keyManagementSupported != true) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) =>
+          RegisteredLabKeysDialog(link: widget.link, supported: true),
+    );
+    // A deletion may change the bundled-key state. Never leave stale add status.
+    if (mounted && _current) await _run(LabAccessAction.status);
+  }
+
   Future<void> _copy() async {
     final hostname = _hostname;
     if (hostname == null || !_current || _busy) return;
@@ -186,6 +198,17 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
             ],
             if (status != null && !status.customKeysSupported)
               const Text('직접 입력하려면 이 기능을 지원하는 kovapilot 업데이트가 필요해요.'),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const ValueKey('lab-access-manage-keys'),
+              onPressed:
+                  _busy || !_current || status?.keyManagementSupported != true
+                  ? null
+                  : _manageKeys,
+              child: const Text('등록된 SSH 키 관리'),
+            ),
+            if (status != null && !status.keyManagementSupported)
+              const Text('등록 키 관리는 지원되는 kovapilot 업데이트가 필요해요.'),
             if (_notice case final notice?) ...[
               const SizedBox(height: 8),
               Text(notice),

@@ -15,9 +15,11 @@ class LabAccessStatus {
     required this.canChange,
     required this.hostname,
     this.customKeysSupported = false,
+    this.keyManagementSupported = false,
     this.fingerprint,
   });
   final bool customKeysSupported;
+  final bool keyManagementSupported;
   final String? fingerprint;
   final String state;
   bool get installed => state == 'installed';
@@ -94,6 +96,7 @@ class LabAccessStatus {
       final result = LabAccessStatus(
         state: key['state'] as String,
         customKeysSupported: value['customKeysSupported'] == true,
+        keyManagementSupported: value['keyManagementSupported'] == true,
         fingerprint: key['fingerprint'] is String
             ? key['fingerprint'] as String
             : null,
