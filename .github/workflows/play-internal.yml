@@ -45,6 +45,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang libc++-dev libc++abi-dev libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev zlib1g-dev ninja-build
+      - name: Install pinned review fonts
+        run: sudo bash tool/install-review-fonts.sh
       - name: Install Android toolchain
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - name: Resolve pinned dependencies

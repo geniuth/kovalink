@@ -7,8 +7,16 @@
 - Flutter 3.44.8, JDK17, Android SDK36 / NDK28.2 / CMake3.22.1 고정.
 - `pubspec.yaml`의 버전 이름을 사용. Play versionCode는 이 workflow의 `1000 + github.run_number`이다. 최초 코드보다 이미 Play에 등록한 코드가 크면 이 offset을 먼저 올린다. workflow 이름/파일 재생성으로 counter가 초기화될 때도 조정한다. 동일 run 재실행은 같은 코드라 업로드가 이미 성공했다면 다시 업로드하지 않는다.
 - arm64 전용: 기존 지원 범위를 보존하며 x86/32-bit 지원을 주장하지 않는다.
-- 테스트 통과에는 실차/실기기·GPU opt-in 및 Worker 전용 폰트 테스트가 포함되지 않을 수 있다.
+- 테스트 통과에는 실차/실기기·GPU opt-in 테스트가 포함되지 않을 수 있다. 실제 폰트 기반 레이아웃 테스트는 아래 고정 폰트 설치로 CI에서도 실행한다.
 - 빌드 실패/서명 누락이면 업로드하지 않는다. 서명된 AAB와 checksum은 Actions artifact에 14일 보관한다. keystore는 임시 폴더에만 복호화하고 종료 시 제거한다.
+
+## CI 레이아웃 테스트 폰트
+
+두 workflow는 `sudo bash tool/install-review-fonts.sh`로 테스트 전에 Noto Sans CJK KR 2.004의 Regular/Medium/Bold/Black OTF와 SIL OFL 1.1 라이선스를 설치한다. 유지 관리되는 `notofonts/noto-cjk`의 immutable commit `523d033d6cb47f4a80c58a35753646f5c3608a78`에서 받아 파일별 SHA-256을 설치 전후 검증한다. 이 네 OTF는 기존 Worker의 `google-noto-sans-cjk-kr-fonts-20230817-2.amzn2023.0.1` 파일과 byte-identical하다.
+
+설치 위치 `/usr/share/fonts/google-noto-cjk`는 기존 `loadReviewFonts()` 및 실제 폰트 테스트의 직접 파일 경로와 일치한다. Ubuntu의 `fonts-noto-cjk` TTC 패키지 설치만으로는 이 OTF 경로를 제공하지 않는다. 폰트가 없으면 일부 테스트는 Ahem 대체 글꼴로 다른 치수를 측정하고, 다른 실제 폰트 테스트는 skip된다. 다운로드/해시 오류는 즉시 실패시키며 테스트 assertion/skip 조건이나 앱 폰트는 변경하지 않는다. fontconfig 설정이나 캐시 갱신은 필요 없다.
+
+로컬 격리 검증에는 `bash tool/install-review-fonts.sh /writable/temporary/fonts`로 설치 결과를 확인할 수 있다. 이 선택 경로는 테스트 로더 경로를 변경하지 않는다. 폰트 버전을 바꿀 때는 네 파일의 hash와 라이선스를 함께 갱신하고 전체 레이아웃 회귀를 검증한다.
 
 ## 계정 소유자가 최초 한 번 준비할 항목
 
