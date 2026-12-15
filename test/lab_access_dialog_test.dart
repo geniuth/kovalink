@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -122,6 +123,93 @@ void main() {
           .isNotEmpty,
     );
   }
+
+  labTest(
+    'custom key entry verifies fingerprint and does not change bundled status',
+    (tester) async {
+      await start(tester);
+      g.labCustomSupported = true;
+      await open(tester);
+      await tester.tap(find.byKey(const ValueKey('lab-access-custom')));
+      await tester.pumpAndSettle();
+      final type = utf8.encode('ssh-ed25519');
+      final key =
+          'ssh-ed25519 ${base64Encode([0, 0, 0, type.length, ...type, 0, 0, 0, 32, ...List.generate(32, (i) => i + 1)])} fixture';
+      await tester.enterText(
+        find.byKey(const ValueKey('lab-custom-input')),
+        key,
+      );
+      await tester.tap(find.text('지문 확인'));
+      await tester.pumpAndSettle();
+      expect(g.labWrites, isEmpty);
+      await tester.tap(find.text('추가하고 SSH 켜기'));
+      await until(
+        tester,
+        () => find.textContaining('입력한 공개키 등록과 SSH').evaluate().isNotEmpty,
+      );
+      expect(g.labWrites, ['keys']);
+      expect(g.labInstalled, isFalse);
+      expect(find.text('실험실 키 있음'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('lab-access-refresh')));
+      await until(tester, () => find.text('실험실 키 없음').evaluate().isNotEmpty);
+      expect(g.labWrites, ['keys']);
+    },
+  );
+  labTest('custom null hostname is explicit and existing bundled key remains', (
+    tester,
+  ) async {
+    await start(tester);
+    g.labCustomSupported = true;
+    g.labInstalled = true;
+    g.labHostname = null;
+    await tester.tap(find.byKey(const ValueKey('lab-access-open')));
+    await until(tester, () => find.text('실험실 키 있음').evaluate().isNotEmpty);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('lab-access-custom'))).dy,
+      greaterThan(
+        tester.getBottomLeft(find.byKey(const ValueKey('lab-access-add'))).dy,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('lab-access-custom')));
+    await tester.pumpAndSettle();
+    final type = utf8.encode('ssh-ed25519');
+    final key =
+        'ssh-ed25519 ${base64Encode([0, 0, 0, type.length, ...type, 0, 0, 0, 32, ...List.generate(32, (i) => i + 1)])} fixture';
+    await tester.enterText(find.byKey(const ValueKey('lab-custom-input')), key);
+    await tester.tap(find.text('지문 확인'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('추가하고 SSH 켜기'));
+    await until(
+      tester,
+      () => find.textContaining('입력한 공개키 등록과 SSH').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('hostname은 지금 확인할 수 없어요'), findsOneWidget);
+    expect(find.byKey(const ValueKey('lab-access-copy')), findsNothing);
+    expect(g.labInstalled, isTrue);
+    await tester.tap(find.byKey(const ValueKey('lab-access-refresh')));
+    await until(tester, () => find.text('실험실 키 있음').evaluate().isNotEmpty);
+  });
+
+  labTest('old server disables custom action but preserves bundled add', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester);
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(const ValueKey('lab-access-custom')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const ValueKey('lab-access-add')))
+          .onPressed,
+      isNotNull,
+    );
+  });
 
   labTest('owner explicit add/copy; no writes on open or cancel', (
     tester,

@@ -2,7 +2,7 @@
 
 The key icon beside **Tailscale VPN** opens an owner-only dialog. Opening or refreshing the dialog is read-only. Adding requires an explicit confirmation; retries are never automatic.
 
-- Public key material is owned by kovapilot, not bundled with KovaLink.
+- The preset public key is owned by kovapilot, not bundled with KovaLink. Custom public keys are transient user input and are not persisted in app settings.
 - Adding explains that SSH is enabled and holders of the matching private key can access the comma account (including sudo).
 - The gateway enforces owner authorization and parked/offroad conditions. App controls are not a replacement for server checks.
 - Hostname is taken only from a validated successful add response. Missing/malformed responses, mismatched write outcomes, or lost connectivity never produce a success/copy action.
@@ -30,3 +30,13 @@ Add requires `key.state: installed` and `ssh.enabled: true`; `changed.added: fal
 `KOVA_SHOT_DIR=<review-dir> flutter test tool/screenshots/lab_access_capture_test.dart`
 
 Tests use a local pinned TLS fake Gateway, not a live comma. Screenshots use synthetic `comma-test-device` only. These tests do not prove device-side key persistence or real SSH connectivity.
+
+## User-supplied public keys
+
+The existing preset-key action remains separate. `customKeysSupported: true` in GET status enables **공개키 직접 입력**; absent/false keeps only this new action disabled for older gateways. Paste one OpenSSH public-key line, review its SHA256 fingerprint and access warning, then explicitly confirm. Private keys, multiple lines, authorized_keys options and unsupported key types are rejected. The input dialog clears/disposes its controller; no clipboard read, persistence or logging is performed by this feature.
+
+POST `/v1/lab-access/keys` sends JSON `{publicKey: <normalized line>}` over the same pinned owner session. The response uses the existing schema, but `key` describes the requested custom key, NOT the preset key. Success requires installed, SSH enabled, the exact requested fingerprint, and `changed.replaced == 0`. The UI does not relabel the preset key as installed; status refresh reads that independently. Writes are never retried automatically, including after timeouts or device switches.
+
+ED25519, RSA >=2048 bits and NIST ECDSA p256/p384/p521 are supported; total input <=8192 UTF-8 bytes. App parsing checks binary structure, not ownership or ECDSA curve membership; the server is authoritative for key validity, authorization, safety state, duplicate/options conflict and byte-preserving storage.
+
+Additional tests: `test/ssh_public_key_test.dart`, `test/custom_public_key_dialog_test.dart`. Tests use synthetic fixtures and a fake Gateway, not actual device keys.

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/features/connect/custom_public_key_dialog.dart';
+import 'package:kovalink/src/network/ssh_public_key.dart';
 import 'package:flutter/services.dart';
 import 'package:kovalink/src/network/lab_access.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -58,7 +60,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
     super.dispose();
   }
 
-  Future<void> _run(LabAccessAction action) async {
+  Future<void> _run(LabAccessAction action, {SshPublicKey? publicKey}) async {
     if (_busy || !_current) return;
     setState(() {
       _busy = true;
@@ -69,15 +71,20 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
       _status = null;
     });
     try {
-      final result = await _client.run(action);
+      final result = await _client.run(action, publicKey: publicKey);
       if (!mounted || !_current) return;
       setState(() {
-        _status = result;
-        if (action == LabAccessAction.add) {
+        // A custom result describes that key, never the bundled key status.
+        _status = action == LabAccessAction.addCustom ? null : result;
+        if (action != LabAccessAction.status) {
           _hostname = result.hostname;
           _notice = result.hostname == null
               ? '키 저장과 SSH 켜짐을 확인했어요. 콤마 hostname은 지금 확인할 수 없어요.'
               : '키 저장과 SSH 켜짐을 확인했어요.';
+          if (publicKey != null) {
+            _notice =
+                '입력한 공개키 등록과 SSH 켜짐을 확인했어요.\n${publicKey.fingerprint}\n${result.hostname == null ? '콤마 hostname은 지금 확인할 수 없어요.\n' : ''}기본 키 상태는 상태 확인을 눌러 확인해 주세요.';
+          }
         }
       });
     } on LabAccessException catch (error) {
@@ -116,6 +123,23 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
       ),
     );
     if (confirmed == true && mounted && _current) await _run(action);
+  }
+
+  Future<void> _custom() async {
+    if (_busy ||
+        !_current ||
+        _status?.canChange != true ||
+        _status?.customKeysSupported != true) {
+      return;
+    }
+    final key = await showDialog<SshPublicKey>(
+      context: context,
+      builder: (_) =>
+          CustomPublicKeyDialog(isCurrent: () => mounted && _current),
+    );
+    if (key != null && mounted && _current) {
+      await _run(LabAccessAction.addCustom, publicKey: key);
+    }
   }
 
   Future<void> _copy() async {
@@ -160,6 +184,8 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
                 const Text('지금은 키를 추가할 수 없어요. P·시동 꺼짐 상태에서만 가능해요.'),
               Text(status.sshEnabled ? 'SSH 켜짐' : 'SSH 꺼짐'),
             ],
+            if (status != null && !status.customKeysSupported)
+              const Text('직접 입력하려면 이 기능을 지원하는 kovapilot 업데이트가 필요해요.'),
             if (_notice case final notice?) ...[
               const SizedBox(height: 8),
               Text(notice),
@@ -189,29 +215,53 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
             ],
             const SizedBox(height: 12),
             const Text(
-              '키 값은 앱이 아니라 kovapilot에서 관리해요. 콤마 설정에서 키를 지워도 저절로 다시 넣지 않아요.',
+              '등록된 키는 콤마에서 관리해요. 직접 입력한 키는 앱에 저장하지 않아요. 콤마 설정에서 키를 지워도 저절로 다시 넣지 않아요.',
             ),
           ],
         ),
       ),
       actions: [
-        OutlinedButton(
-          key: const ValueKey('lab-access-refresh'),
-          onPressed: _busy || !_current
-              ? null
-              : () => _run(LabAccessAction.status),
-          child: const Text('상태 확인'),
-        ),
-        FilledButton(
-          key: const ValueKey('lab-access-add'),
-          onPressed: _busy || !_current || status == null || !status.canChange
-              ? null
-              : () => _confirm(LabAccessAction.add),
-          child: const Text('키 추가'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('닫기'),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              children: [
+                OutlinedButton(
+                  key: const ValueKey('lab-access-refresh'),
+                  onPressed: _busy || !_current
+                      ? null
+                      : () => _run(LabAccessAction.status),
+                  child: const Text('상태 확인'),
+                ),
+                FilledButton(
+                  key: const ValueKey('lab-access-add'),
+                  onPressed:
+                      _busy || !_current || status == null || !status.canChange
+                      ? null
+                      : () => _confirm(LabAccessAction.add),
+                  child: const Text('키 추가'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('닫기'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const ValueKey('lab-access-custom'),
+              onPressed:
+                  _busy ||
+                      !_current ||
+                      status?.canChange != true ||
+                      status?.customKeysSupported != true
+                  ? null
+                  : _custom,
+              child: const Text('공개키 직접 입력'),
+            ),
+          ],
         ),
       ],
     );

@@ -1,3 +1,4 @@
+import 'package:kovalink/src/network/ssh_public_key.dart';
 // A real TLS server on a loopback address that follows the kovapilot
 // Wi-Fi Gateway rules (master-jh b476713a7, openpilot/kovapilot/gateway/
 // app.py local_client): an Origin header or another Host gets 403
@@ -133,6 +134,9 @@ class FakeWifiGateway {
   /// network sees it.
   bool vpnDrop = false;
 
+  bool labCustomSupported = false;
+  String? labCustomFingerprint;
+  String? labFingerprintOverride;
   bool labInstalled = false;
   bool labSshEnabled = false;
   String? labHostname = 'comma-test-device';
@@ -249,11 +253,23 @@ class FakeWifiGateway {
         });
       case ('GET', '/v1/lab-access'):
       case ('POST', '/v1/lab-access/install'):
+      case ('POST', '/v1/lab-access/keys'):
         if (!owner) return _error(request, 403, 'forbidden');
         if (request.method == 'GET') {
           labReads++;
         } else {
           labBodies.add(await utf8.decodeStream(request));
+          if (request.uri.path.endsWith('/keys')) {
+            if (!labCustomSupported) return _error(request, 404, 'unsupported');
+            try {
+              final body = jsonDecode(labBodies.last) as Map;
+              labCustomFingerprint = SshPublicKey.parse(
+                body['publicKey'] as String,
+              ).fingerprint;
+            } catch (_) {
+              return _error(request, 400, 'invalid_key');
+            }
+          }
           if (!offroad) return _error(request, 409, 'offroad_required');
           labWrites.add(request.uri.path.split('/').last);
         }
@@ -261,14 +277,20 @@ class FakeWifiGateway {
         if (labCode != 200) return _error(request, labCode, 'lab_error');
         if (labResponse != null) return _json(request, 200, labResponse!);
         if (request.method == 'POST') {
-          labInstalled = request.uri.path.endsWith('/install');
-          if (labInstalled) labSshEnabled = true;
+          if (request.uri.path.endsWith('/install')) labInstalled = true;
+          labSshEnabled = true;
         }
+        final custom = request.uri.path.endsWith('/keys');
         return _json(request, 200, {
+          'customKeysSupported': labCustomSupported,
           'key': {
-            'state': labState ?? (labInstalled ? 'installed' : 'missing'),
+            'state': custom
+                ? 'installed'
+                : labState ?? (labInstalled ? 'installed' : 'missing'),
             'comment': 'openclaw-kova-device',
-            'fingerprint': 'SHA256:test',
+            'fingerprint': custom
+                ? labFingerprintOverride ?? labCustomFingerprint
+                : 'SHA256:test',
           },
           'ssh': {
             'enabled': labSshEnabled,
