@@ -1,0 +1,51 @@
+name: Android build validation
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/**'
+      - 'android/**'
+      - 'tool/check_aab_alignment.py'
+  pull_request:
+    branches: [master, release]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: false
+          pub-cache: false
+      - name: Native toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libc++-dev libc++abi-dev libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev zlib1g-dev ninja-build
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Analyze and test
+        run: |
+          flutter pub get --enforce-lockfile
+          python3 -m unittest discover -s tool -p test_aab_alignment.py
+          flutter analyze --no-pub
+          flutter test --no-pub --concurrency=2 --reporter=expanded
+      - name: Verify Play mode refuses missing keys
+        run: |
+          if KOVALINK_PLAY_BUILD=true flutter build appbundle --release --target-platform android-arm64 --no-pub > "$RUNNER_TEMP/missing-key.log" 2>&1; then
+            echo '::error::Play build accepted missing signing keys'; exit 1
+          fi
+          grep -q 'Play builds require all' "$RUNNER_TEMP/missing-key.log"
+      - name: Compile validation-only AAB (debug signed, NEVER uploaded to Play)
+        run: |
+          flutter build appbundle --release --target-platform android-arm64 --no-pub
+          python3 tool/check_aab_alignment.py build/app/outputs/bundle/release/app-release.aab

@@ -4,7 +4,40 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+
+// CI upload keys are injected at runtime; never commit a keystore/password.
+val playBuild = System.getenv("KOVALINK_PLAY_BUILD") == "true"
+val uploadSigning = listOf(
+    "ANDROID_KEYSTORE_PATH", "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD",
+).associateWith { System.getenv(it).orEmpty() }
+val hasUploadSigning = uploadSigning.values.all { it.isNotBlank() }
+require(!playBuild || hasUploadSigning) {
+    "Play builds require all ANDROID_KEYSTORE_* / ANDROID_KEY_* signing variables; debug signing is forbidden."
+}
+require(uploadSigning.values.none { it.isNotBlank() } || hasUploadSigning) {
+    "Partial upload signing configuration is not allowed."
+}
+if (hasUploadSigning) {
+    require(file(uploadSigning.getValue("ANDROID_KEYSTORE_PATH")).isFile) {
+        "Upload keystore file is missing."
+    }
+    require(uploadSigning.getValue("ANDROID_KEY_ALIAS") != "androiddebugkey") {
+        "Android debug key cannot be used as a Play upload key."
+    }
+}
+
 android {
+    signingConfigs {
+        if (hasUploadSigning) {
+            create("upload") {
+                storeFile = file(uploadSigning.getValue("ANDROID_KEYSTORE_PATH"))
+                storePassword = uploadSigning.getValue("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = uploadSigning.getValue("ANDROID_KEY_ALIAS")
+                keyPassword = uploadSigning.getValue("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     namespace = "io.kova.kovalink"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -27,9 +60,8 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Preserve existing sideload builds; Play mode above fails closed.
+            signingConfig = signingConfigs.getByName(if (hasUploadSigning) "upload" else "debug")
         }
     }
 

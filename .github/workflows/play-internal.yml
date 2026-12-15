@@ -1,0 +1,122 @@
+name: Play internal testing
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload to Play internal (disable for first manual Console upload)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-internal
+  cancel-in-progress: false
+
+jobs:
+  internal:
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: play-internal
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: false
+          pub-cache: false
+      - name: Install host native test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libc++-dev libc++abi-dev libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev zlib1g-dev ninja-build
+      - name: Install Android toolchain
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Resolve pinned dependencies
+        run: |
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          pins = json.loads(Path('third_party/thermion_dart/filament.libs.json').read_text())
+          for key in ('android/release', 'linux/release'):
+              assert re.fullmatch(r'[0-9a-f]{64}', pins[key]), f'Missing native pin: {key}'
+          PY
+          flutter pub get --enforce-lockfile
+      - name: Analyze and test
+        run: |
+          python3 -m unittest discover -s tool -p test_aab_alignment.py
+          flutter analyze --no-pub
+          flutter test --no-pub --concurrency=2 --reporter=expanded
+      - name: Prepare upload signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Missing play-internal secret: $name"; exit 1; fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kovalink-upload.jks"
+      - name: Build signed ARM64 App Bundle (fail closed)
+        env:
+          KOVALINK_PLAY_BUILD: 'true'
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/kovalink-upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # Dedicated workflow counter; reruns intentionally reuse the same code.
+          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          flutter build appbundle --release --target-platform android-arm64 --no-pub --build-number="$VERSION_CODE"
+      - name: Check ARM64 native ELF 16KB alignment
+        run: python3 tool/check_aab_alignment.py build/app/outputs/bundle/release/app-release.aab
+      - name: Verify bundle signature and checksum
+        run: |
+          set -euo pipefail
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/aab-verify.txt"
+          grep -q 'jar verified' "$RUNNER_TEMP/aab-verify.txt"
+          sha256sum build/app/outputs/bundle/release/app-release.aab | tee build/app/outputs/bundle/release/SHA256SUMS
+      - name: Preserve signed bundle (also for initial manual Console upload)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kovalink-play-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/bundle/release/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+      - name: Check Play credentials
+        if: github.event_name == 'push' || inputs.upload
+        env:
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo '::error::Missing GOOGLE_PLAY_SERVICE_ACCOUNT_JSON in play-internal environment; signed AAB is available as an artifact.'
+            exit 1
+          fi
+      - name: Upload to internal testing only
+        if: github.event_name == 'push' || inputs.upload
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: io.kova.kovalink
+          releaseFiles: build/app/outputs/bundle/release/app-release.aab
+          tracks: internal
+          status: completed
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/kovalink-upload.jks"
