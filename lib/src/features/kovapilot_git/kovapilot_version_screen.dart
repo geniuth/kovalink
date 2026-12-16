@@ -174,7 +174,9 @@ class KovapilotVersionScreen extends StatefulWidget {
 
   /// kova_kovaweb_1216: the app's screen reads only - the branch and commit
   /// change and the restart are on kovaweb (the comma refuses them from
-  /// KovaLink). False keeps the older screen.
+  /// KovaLink). False keeps the older screen. kovalink_review_fixes (L2): read
+  /// only, it never asks to restart or sends a restart, even when an older
+  /// comma says restartEnabled.
   final bool readOnly;
 
   /// The comma's gateway origin (`http://<address>:8082`), or null when
@@ -257,12 +259,16 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
   void _maybeAskRestart() {
     if (!mounted || _git.restartAsk == _restartAsked) return;
     _restartAsked = _git.restartAsk;
+    // kovalink_review_fixes (L2): read only, restarting is on kovaweb - an
+    // older comma that still allows it is not asked from here.
+    if (widget.readOnly) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _askRestartAfterChange();
     });
   }
 
   Future<void> _askRestartAfterChange() async {
+    if (widget.readOnly) return;
     final m = _git.status?.maintenance;
     if (m == null || m.phase != KovaGitMaintenancePhase.staged) return;
     final enabled = _git.status?.restartEnabled ?? false;
@@ -300,6 +306,11 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    // The screen may have become read-only while asking: nothing is sent.
+    if (widget.readOnly) {
+      _onKovaweb();
+      return;
+    }
     // Ask the comma once more right before: it may have started moving.
     await _git.refresh();
     if (!mounted) return;
@@ -324,6 +335,10 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
             content: Text('콤마가 지금 재시작을 허용하지 않아요. 완전히 정차한 뒤 다시 시도해 주세요.'),
           ),
         );
+      return;
+    }
+    if (widget.readOnly) {
+      _onKovaweb();
       return;
     }
     final failure = await _git.restartComma();
@@ -544,6 +559,11 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
       ),
     );
     if (ok != true || !mounted) return;
+    // kovalink_review_fixes (L2): never sent once the screen reads only.
+    if (widget.readOnly) {
+      _onKovaweb();
+      return;
+    }
     final failure = await _git.restartComma();
     if (!mounted || failure == null) return;
     ScaffoldMessenger.maybeOf(context)
