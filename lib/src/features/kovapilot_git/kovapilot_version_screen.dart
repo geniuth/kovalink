@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/kovapilot_git/git_client.dart';
 import 'package:kovalink/src/kovapilot_git/git_controller.dart';
 import 'package:kovalink/src/kovapilot_git/git_models.dart';
@@ -167,8 +168,14 @@ class KovapilotVersionScreen extends StatefulWidget {
     this.controller,
     this.now,
     this.sessionFor,
+    this.readOnly = false,
     super.key,
   });
+
+  /// kova_kovaweb_1216: the app's screen reads only - the branch and commit
+  /// change and the restart are on kovaweb (the comma refuses them from
+  /// KovaLink). False keeps the older screen.
+  final bool readOnly;
 
   /// The comma's gateway origin (`http://<address>:8082`), or null when
   /// KovaLink has not found one yet.
@@ -200,6 +207,7 @@ class KovapilotVersionScreen extends StatefulWidget {
         endpoint: endpoint,
         controller: controller,
         sessionFor: sessionFor,
+        readOnly: true,
       ),
     ),
   );
@@ -331,10 +339,21 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
         KovaGitPreviewDialog(controller: _git, initial: request),
   );
 
-  void _previewSwitch(KovaGitBranch branch) =>
-      _preview(KovaGitPlanRequest.switchTo(branch.name));
+  void _onKovaweb() {
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('판 바꾸기와 재시작은 콤마 설정 웹(kovaweb)에서 해요.')),
+      );
+  }
+
+  void _previewSwitch(KovaGitBranch branch) {
+    if (widget.readOnly) return _onKovaweb();
+    _preview(KovaGitPlanRequest.switchTo(branch.name));
+  }
 
   void _previewReset(KovaGitLogEntry entry) {
+    if (widget.readOnly) return _onKovaweb();
     // Only inside the current branch; while blocked the history card says
     // why and does not call this.
     final request = _git.resetRequest(entry.commit);
@@ -386,7 +405,12 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
         }
         final current = _git.status!;
         final canRestart =
-            !_git.restartBusy && kovaRestartBlockReason(current) == null;
+            !widget.readOnly &&
+            !_git.restartBusy &&
+            kovaRestartBlockReason(current) == null;
+        final kovaweb = widget.readOnly
+            ? KovawebCard(gateway: widget.endpoint)
+            : null;
         final status = _StatusCard(
           status: current,
           onRefresh: _git.refresh,
@@ -433,6 +457,7 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
         if (box.maxWidth < kovapilotVersionWideWidth) {
           return ReadableListView(
             children: [
+              ?kovaweb,
               ?restartCard,
               ?notice,
               ?progress,
@@ -457,6 +482,7 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
                     key: const ValueKey('git-left-column'),
                     padding: EdgeInsets.fromLTRB(0, 8, 0, bottom),
                     children: [
+                      ?kovaweb,
                       ?restartCard,
                       ?notice,
                       ?progress,

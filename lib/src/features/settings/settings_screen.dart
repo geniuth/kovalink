@@ -8,6 +8,7 @@ import 'package:kovalink/src/features/settings/install_guide_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/features/settings/kova_info_screen.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
@@ -224,6 +225,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           address: _settingsAddress,
                           now: widget.now,
                         ),
+                        // kova_kovaweb_1216: device settings are changed on kovaweb; the panel above reads them
+                        const SizedBox(height: 10),
+                        KovawebCard(gateway: _settingsAddress),
                       ] else if (settings != null) ...[
                         _DisplaySection(settings: settings),
                         _LayerSection(settings: settings),

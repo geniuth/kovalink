@@ -7,9 +7,18 @@ import 'package:kovalink/src/services/comma_link.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class TailscaleVpnCard extends StatefulWidget {
-  const TailscaleVpnCard({required this.link, super.key});
+  const TailscaleVpnCard({
+    required this.link,
+    this.readOnly = false,
+    super.key,
+  });
 
   final CommaLink link;
+
+  /// kova_kovaweb_1216: the app shows the VPN state only; turning it on or
+  /// off, registering it again and the lab key are on kovaweb (the comma
+  /// refuses them from KovaLink). False keeps the older card.
+  final bool readOnly;
 
   @override
   State<TailscaleVpnCard> createState() => _TailscaleVpnCardState();
@@ -160,7 +169,8 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
 
   @override
   Widget build(BuildContext context) {
-    final canManage = _client.canManage;
+    final canRead = _client.canManage;
+    final canManage = canRead && !widget.readOnly;
     final host = widget.link.registered?.vpnHost;
     final status = _status?['state'];
     final login = TailscaleVpnClient.loginUri(_status?['loginUrl']);
@@ -182,17 +192,18 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                IconButton(
-                  key: const ValueKey('lab-access-open'),
-                  tooltip: canManage ? '실험실 접속 키' : '소유자 연결 후 실험실 키 관리',
-                  onPressed: canManage
-                      ? () => showDialog<void>(
-                          context: context,
-                          builder: (_) => LabAccessDialog(link: widget.link),
-                        )
-                      : null,
-                  icon: const Icon(Icons.key_outlined),
-                ),
+                if (!widget.readOnly)
+                  IconButton(
+                    key: const ValueKey('lab-access-open'),
+                    tooltip: canManage ? '실험실 접속 키' : '소유자 연결 후 실험실 키 관리',
+                    onPressed: canManage
+                        ? () => showDialog<void>(
+                            context: context,
+                            builder: (_) => LabAccessDialog(link: widget.link),
+                          )
+                        : null,
+                    icon: const Icon(Icons.key_outlined),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -213,12 +224,12 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
               'starting' => '콤마의 VPN이 켜지는 중이에요.',
               'gatewayUnavailable' => 'tailnet의 MagicDNS와 HTTPS 설정을 확인해 주세요.',
               'daemonUnavailable' => '콤마에서 Tailscale을 시작할 수 없어요.',
-              null when canManage && _error == null => '콤마의 VPN 상태를 확인하고 있어요.',
+              null when canRead && _error == null => '콤마의 VPN 상태를 확인하고 있어요.',
               _ when host != null => '휴대폰에서 Tailscale을 켜면 VPN IP로 콤마에 연결해요.',
               _ => '같은 Wi-Fi에서 소유자 등록을 한 뒤 VPN을 연결하세요.',
             }),
             if (host != null) SelectableText('VPN IP $host'),
-            if (canManage || host != null)
+            if (!widget.readOnly && (canRead || host != null))
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
@@ -239,11 +250,20 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            if (widget.readOnly)
+              Padding(
+                key: const ValueKey('vpn-on-kovaweb'),
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'VPN 켜기·끄기·다시 등록과 연구실 키는 콤마 설정 웹(kovaweb)에서 해요.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               children: [
-                if (canManage)
+                if (canRead)
                   OutlinedButton(
                     onPressed: _busy
                         ? null

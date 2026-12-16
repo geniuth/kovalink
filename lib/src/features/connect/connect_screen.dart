@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/connect/comma_register_page.dart';
 import 'package:kovalink/src/features/connect/ip_connect_sheet.dart';
-import 'package:kovalink/src/features/connect/owner_pairing_card.dart';
+import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/features/connect/tailscale_vpn_card.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -104,16 +104,19 @@ class ConnectScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
+          // kova_kovaweb_1216: owner registration and every device change
+          // are on kovaweb now; this opens it (the comma's Wi-Fi address).
           if (link != null &&
               link.session?.localNetworkPin != null &&
               !link.session!.isClosed) ...[
-            OwnerPairingCard(link: link),
+            KovawebCard(gateway: link.session!.endpoints.host),
             const SizedBox(height: 14),
           ],
           if (link != null) ...[
             TailscaleVpnCard(
               key: ValueKey((link.registered?.pin, link.isOwner)),
               link: link,
+              readOnly: true,
             ),
             const SizedBox(height: 14),
           ],
