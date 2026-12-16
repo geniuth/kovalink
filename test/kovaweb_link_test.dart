@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/features/connect/tailscale_vpn_card.dart';
+import 'package:kovalink/src/network/app_link.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/network/owner_pairing.dart';
@@ -117,10 +118,16 @@ void main() {
             pin: fixturePin(pinDeviceA),
           ),
         );
-        await link.requestOwnerCode();
+        // kova_kovaweb_1216_fix2 [인증 고침 A1]: the comma refuses the old
+        // owner pairing (403 link_read_only, as the real gateway app answers
+        // it) - the app gets its read-only token with the code made on kovaweb.
+        g.kovawebLink = true;
+        expect(await link.requestOwnerCode(), isA<OwnerCodeRefused>());
+        expect(await link.confirmOwnerCode(g.pairCode), isA<OwnerCodeFailed>());
+        expect(g.ownerToken, isNull);
         expect(
-          await link.confirmOwnerCode(g.pairCode),
-          isA<OwnerCodeAccepted>(),
+          await link.confirmAppLinkCode(g.appLinkCode),
+          isA<AppLinkAccepted>(),
         );
       });
       g.vpnState = 'stopped';

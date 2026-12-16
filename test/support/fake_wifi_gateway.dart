@@ -17,6 +17,9 @@ import 'fake_kova_gateway.dart';
 
 const tlsFixtures = 'test/fixtures/gateway_tls';
 
+/// kova_kovaweb_1216_fix2: answers of the real gateway app (status and JSON).
+const measuredAnswers = 'test/fixtures/kovaweb_app_link_1216.json';
+
 /// Pins computed with `openssl x509 -noout -pubkey | openssl pkey -pubin
 /// -outform DER | sha256sum` (kovaPinCommand) on the fixture files.
 const pinDeviceA =
@@ -119,6 +122,38 @@ class FakeWifiGateway {
   bool ownerPairingSupported = true;
   int pairRequests = 0;
 
+  /// kova_kovaweb_1216_fix2 [인증 고침 A1]: answer like a comma with kovaweb -
+  /// the old owner pairing is refused (403 link_read_only) and the code made
+  /// on kovaweb ([appLinkCode]) gives a read-only token. Those answers are
+  /// the ones measured on the real gateway app ([measured]).
+  bool kovawebLink = false;
+  String appLinkCode = '482019';
+
+  /// The read-only token this phone sends (null: none given, or it ended).
+  String? readerToken;
+  int appLinkRequests = 0;
+
+  /// An answer measured on the real gateway app (kovapilot
+  /// tests/test_kovaweb_app_link_1216.py, KOVA_APP_LINK_RECORD).
+  static Map<String, dynamic> measured(String name) =>
+      (jsonDecode(File(measuredAnswers).readAsStringSync())
+              as Map<String, dynamic>)[name]
+          as Map<String, dynamic>;
+
+  Future<void> _measured(
+    HttpRequest request,
+    String name, [
+    Map<String, String> headers = const {},
+  ]) {
+    final answer = measured(name);
+    return _json(
+      request,
+      answer['status'] as int,
+      answer['body'] as Object,
+      headers,
+    );
+  }
+
   /// What `GET /v1/vpn` reports to the owner, and how often it was asked.
   String vpnState = 'needsLogin';
   int vpnRequests = 0;
@@ -214,12 +249,44 @@ class FakeWifiGateway {
         (ownerToken != null &&
             auth.length == 1 &&
             auth.single == 'Bearer $ownerToken');
-    if (localNetwork && ownerPairingSupported && auth.isNotEmpty && !owner) {
+    final reader =
+        localNetwork &&
+        readerToken != null &&
+        auth.length == 1 &&
+        auth.single == 'Bearer $readerToken';
+    if (localNetwork &&
+        ownerPairingSupported &&
+        auth.isNotEmpty &&
+        !owner &&
+        !reader) {
+      if (kovawebLink) {
+        // the comma's answer to a token that ended (measured after a recovery)
+        return _measured(request, 'healthWifiAfterRecovery', {
+          HttpHeaders.wwwAuthenticateHeader: 'Bearer',
+        });
+      }
       return _error(request, 401, 'authentication_required', {
         HttpHeaders.wwwAuthenticateHeader: 'Bearer',
       });
     }
     switch ((request.method, request.uri.path)) {
+      case ('GET', '/v1/health') when kovawebLink && reader:
+        return _measured(request, 'healthWifiReader');
+      case ('POST', '/v1/owner/pair' || '/v1/owner/confirm') when kovawebLink:
+        await utf8.decodeStream(request);
+        return _measured(
+          request,
+          request.uri.path.endsWith('/pair') ? 'oldPair' : 'oldConfirm',
+        );
+      case ('POST', '/v1/app-link/confirm') when kovawebLink:
+        final body = jsonDecode(await utf8.decodeStream(request));
+        appLinkRequests++;
+        if (body is Map && body['code'] == appLinkCode) {
+          final answer = measured('confirmRight');
+          readerToken = (answer['body'] as Map)['token'] as String;
+          return _measured(request, 'confirmRight');
+        }
+        return _measured(request, 'confirmWrong');
       case ('GET', '/v1/health'):
         return _json(request, 200, {
           'status': 'ok',
@@ -338,7 +405,7 @@ class FakeWifiGateway {
             'changed': {'added': true, 'replaced': 0, 'sshEnabled': true},
         });
       case ('GET', '/v1/vpn'):
-        if (!owner) return _error(request, 403, 'forbidden');
+        if (!owner && !reader) return _error(request, 403, 'forbidden');
         vpnRequests++;
         if (vpnDrop) {
           final socket = await request.response.detachSocket(

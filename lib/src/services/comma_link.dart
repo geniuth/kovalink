@@ -12,6 +12,7 @@ import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/network/kovapilot_endpoints.dart';
+import 'package:kovalink/src/network/app_link.dart';
 import 'package:kovalink/src/network/owner_pairing.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
@@ -191,11 +192,15 @@ class CommaLink extends ChangeNotifier {
             GatewayCredentials(pin: pin, token: token!),
           );
     var result = await check(candidate);
+    // kova_kovaweb_1216_fix2: a read-only token (kovaweb '앱 연결') is kept
+    // like an owner's - the comma says so with `reader`.
     if (_current(revision) &&
         device.localNetwork &&
         token != null &&
         (result.problem == KovaLinkProblem.tokenRejected ||
-            (result.problem == null && result.health?.owner != true))) {
+            (result.problem == null &&
+                result.health?.owner != true &&
+                result.health?.reader != true))) {
       candidate.close();
       rejected = result.problem == KovaLinkProblem.tokenRejected;
       candidate = GatewaySession(endpoints: endpoints, localNetworkPin: pin);
@@ -375,6 +380,56 @@ class CommaLink extends ChangeNotifier {
       }
       ownerRejected = false;
       _ok(owner, checked.health);
+      return result;
+    }, cancelled);
+  }
+
+  /// kova_kovaweb_1216_fix2 [인증 고침 A1] (D10 A): sends the one-time code
+  /// made on kovaweb (네트워크 > 앱 연결) on the comma's Wi-Fi. The comma
+  /// answers a read-only token: it is stored like an owner token, this comma
+  /// becomes the registered one and the session sends it from now on (the VPN
+  /// reads take it). It changes nothing on the comma.
+  Future<AppLinkResult> confirmAppLinkCode(String code) {
+    final requested = session;
+    const cancelled = AppLinkFailed(AppLinkText.failed);
+    return _run<AppLinkResult>((revision) async {
+      if (requested != _session) return cancelled;
+      final session = _session;
+      final pin = session?.localNetworkPin;
+      if (session == null || session.isClosed || pin == null) {
+        return const AppLinkFailed(AppLinkText.wifiOnly);
+      }
+      final result = await AppLinkClient(session).confirm(code);
+      if (result is! AppLinkAccepted) return result;
+      await tokens.write(pin, result.token);
+      if (_disposed) return cancelled;
+      final comma =
+          registered ??
+          RegisteredComma(
+            pin: pin,
+            host: session.endpoints.host,
+            port: session.endpoints.port,
+          );
+      _remember(comma, session.endpoints, prefer: _current(revision));
+      if (!_current(revision)) return cancelled;
+      final reader = GatewaySession(
+        endpoints: session.endpoints,
+        credentials: GatewayCredentials(pin: pin, token: result.token),
+        localNetworkPin: pin,
+      );
+      final checked = await check(reader);
+      if (!_current(revision)) {
+        reader.close();
+        return cancelled;
+      }
+      if (checked.problem != null ||
+          (checked.health?.reader != true && checked.health?.owner != true)) {
+        reader.close();
+        _notify();
+        return const AppLinkFailed('연결은 됐지만 콤마에 다시 닿지 못했어요. 잠시 뒤 다시 연결해 주세요.');
+      }
+      ownerRejected = false;
+      _ok(reader, checked.health);
       return result;
     }, cancelled);
   }

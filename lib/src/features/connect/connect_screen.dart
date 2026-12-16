@@ -4,6 +4,7 @@ import 'package:kovalink/src/features/connect/comma_register_page.dart';
 import 'package:kovalink/src/features/connect/ip_connect_sheet.dart';
 import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/features/connect/tailscale_vpn_card.dart';
+import 'package:kovalink/src/features/connect/vpn_view_link_card.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -192,6 +193,17 @@ class ConnectScreen extends StatelessWidget {
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),
+          // kova_kovaweb_1216_fix2 [인증 고침 A1]: the code made on kovaweb ->
+          // this phone's read-only token for the VPN (last, so nothing above
+          // moves).
+          if (link != null &&
+              link.session != null &&
+              !link.session!.isClosed &&
+              (link.session!.localNetworkPin != null ||
+                  link.session!.sendsToken)) ...[
+            const SizedBox(height: 14),
+            VpnViewLinkCard(link: link),
+          ],
         ],
       ),
     );

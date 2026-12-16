@@ -135,6 +135,8 @@ class KovaGatewayHealth {
     this.ownerRegistered,
     this.ownerPairing,
     this.ownerPairingAllowed,
+    this.reader,
+    this.appLink,
   });
   final String status;
   final int schemaVersion;
@@ -153,6 +155,15 @@ class KovaGatewayHealth {
 
   /// Request-time server decision; consumers must expire it after 10 seconds.
   final bool? ownerPairingAllowed;
+
+  /// kova_kovaweb_1216_fix2: this request carried a read-only token (kovaweb
+  /// '앱 연결') - it reads the comma, over the VPN too, and is never an owner
+  /// (null: a kovapilot that does not say).
+  final bool? reader;
+
+  /// kova_kovaweb_1216_fix2: the comma gives a read-only token for a code
+  /// made on kovaweb, on this Wi-Fi (`POST /v1/app-link/confirm`).
+  final bool? appLink;
 }
 
 sealed class KovaUpdateOutcome {
@@ -385,6 +396,8 @@ class KovaParamsClient {
       ownerPairing: json['ownerPairing'] is bool
           ? json['ownerPairing'] as bool
           : null,
+      reader: json['reader'] is bool ? json['reader'] as bool : null,
+      appLink: json['appLink'] is bool ? json['appLink'] as bool : null,
     );
   }
 

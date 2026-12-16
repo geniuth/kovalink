@@ -1,0 +1,91 @@
+{
+ "confirmRight": {
+  "body": {
+   "access": "read",
+   "token": "0e118c0417118b9525da1ec7ad194242e3b1595c4ddcadd4963383bf86a0f119"
+  },
+  "status": 200
+ },
+ "confirmWrong": {
+  "body": {
+   "error": {
+    "code": "app_link_code_invalid",
+    "message": "the code does not match",
+    "remainingAttempts": 4
+   }
+  },
+  "status": 403
+ },
+ "healthVpnAfterRecovery": {
+  "body": {
+   "error": {
+    "code": "authentication_required",
+    "message": "the owner token is required over the VPN"
+   }
+  },
+  "status": 401
+ },
+ "healthVpnReader": {
+  "body": {
+   "appLink": false,
+   "authentication": "bearer",
+   "bindScope": "tailnet",
+   "owner": false,
+   "ownerPairing": false,
+   "ownerRegistered": false,
+   "reader": true,
+   "schemaVersion": 1,
+   "status": "ok"
+  },
+  "status": 200
+ },
+ "healthWifiAfterRecovery": {
+  "body": {
+   "error": {
+    "code": "authentication_required",
+    "message": "the owner token is not valid for this device"
+   }
+  },
+  "status": 401
+ },
+ "healthWifiReader": {
+  "body": {
+   "appLink": true,
+   "authentication": "localNetwork",
+   "bindScope": "wifi",
+   "owner": false,
+   "ownerPairing": false,
+   "ownerRegistered": false,
+   "reader": true,
+   "schemaVersion": 1,
+   "status": "ok"
+  },
+  "status": 200
+ },
+ "oldConfirm": {
+  "body": {
+   "error": {
+    "code": "link_read_only",
+    "message": "KovaLink reads only; change the device on kovaweb, the comma settings web page"
+   }
+  },
+  "status": 403
+ },
+ "oldPair": {
+  "body": {
+   "error": {
+    "code": "link_read_only",
+    "message": "KovaLink reads only; change the device on kovaweb, the comma settings web page"
+   }
+  },
+  "status": 403
+ },
+ "vpnReader": {
+  "body": {
+   "host": "100.64.0.9",
+   "port": 8083,
+   "state": "connected"
+  },
+  "status": 200
+ }
+}

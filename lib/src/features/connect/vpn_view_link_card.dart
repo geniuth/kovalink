@@ -1,0 +1,179 @@
+// kova_kovaweb_1216_fix2 [인증 고침 A1] (D10 A, janpoo 12/16 18:46): 'VPN으로
+// 보기 연결'. kovaweb (네트워크 > 앱 연결) makes a one-time code; typed here on
+// the comma's Wi-Fi, the comma gives this phone a read-only token, so the app
+// also reads the comma over the VPN. It changes nothing on the comma. 지우기
+// forgets the token on this phone; kovaweb ends every app connection on the
+// comma (and a lost-phone recovery there ends them too).
+import 'package:flutter/material.dart';
+import 'package:kovalink/src/network/app_link.dart';
+import 'package:kovalink/src/services/comma_link.dart';
+
+class VpnViewLinkCard extends StatefulWidget {
+  const VpnViewLinkCard({required this.link, super.key});
+
+  final CommaLink link;
+
+  @override
+  State<VpnViewLinkCard> createState() => _VpnViewLinkCardState();
+}
+
+class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _message;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  bool get _onWifi {
+    final session = widget.link.session;
+    return session != null &&
+        !session.isClosed &&
+        session.localNetworkPin != null;
+  }
+
+  bool get _linked {
+    final session = widget.link.session;
+    return session != null && !session.isClosed && session.sendsToken;
+  }
+
+  Future<void> _get() async {
+    final code = _code.text.trim();
+    if (!AppLinkClient.codePattern.hasMatch(code)) {
+      setState(() {
+        _message = 'kovaweb에 나온 6자리 숫자를 넣어 주세요.';
+        _failed = true;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final result = await widget.link.confirmAppLinkCode(code);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      switch (result) {
+        case AppLinkAccepted():
+          _code.clear();
+          _message = '연결했어요. 이제 VPN으로도 콤마를 볼 수 있어요(보기만).';
+          _failed = false;
+        case AppLinkWrong(:final remaining):
+          _message = remaining == null
+              ? '코드가 틀렸어요.'
+              : '코드가 틀렸어요. 남은 횟수 $remaining';
+          _failed = true;
+        case AppLinkFailed(:final message):
+          _message = message;
+          _failed = true;
+      }
+    });
+  }
+
+  Future<void> _forget() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('VPN 보기 연결을 지울까요?'),
+        content: const Text(
+          '이 휴대폰에 저장한 보기 토큰을 지워요. 콤마 쪽 연결은 kovaweb의 앱 연결에서 모두 지울 수 있어요.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            key: const ValueKey('vpn-view-link-forget-ok'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('지우기'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await widget.link.forget();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final linked = _linked;
+    return Card(
+      key: const ValueKey('vpn-view-link-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('VPN으로 보기 연결', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            const Text(
+              'kovaweb의 네트워크 > 앱 연결에서 만든 6자리 코드를 넣으면 이 휴대폰이 VPN으로도 콤마를 볼 수 있어요. '
+              '보기만 하고 바꾸지는 못해요.',
+            ),
+            const SizedBox(height: 8),
+            if (linked)
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '연결됨 · 이 휴대폰에 보기 토큰이 있어요.',
+                      key: ValueKey('vpn-view-link-linked'),
+                    ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('vpn-view-link-forget'),
+                    onPressed: _busy ? null : _forget,
+                    child: const Text('지우기'),
+                  ),
+                ],
+              )
+            else if (!_onWifi)
+              Text(
+                '콤마와 같은 Wi-Fi에 연결하면 코드를 넣을 수 있어요.',
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('vpn-view-link-code'),
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      decoration: const InputDecoration(
+                        labelText: 'kovaweb 코드 6자리',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    key: const ValueKey('vpn-view-link-get'),
+                    onPressed: _busy ? null : _get,
+                    child: const Text('받기'),
+                  ),
+                ],
+              ),
+            if (_message case final message?)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  message,
+                  key: const ValueKey('vpn-view-link-message'),
+                  style: _failed
+                      ? TextStyle(color: Theme.of(context).colorScheme.error)
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
