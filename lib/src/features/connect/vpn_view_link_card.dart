@@ -54,10 +54,18 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
       _busy = true;
       _message = null;
     });
-    final result = await widget.link.confirmAppLinkCode(code);
+    AppLinkResult result = const AppLinkFailed(AppLinkText.failed);
+    try {
+      result = await widget.link.confirmAppLinkCode(code);
+    } catch (_) {
+      // kovalink_review_fixes (L3): shown as the plain failure, never the
+      // error itself (it could carry the code or the token).
+    } finally {
+      // The button works again whatever happened.
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
     setState(() {
-      _busy = false;
       switch (result) {
         case AppLinkAccepted():
           _code.clear();

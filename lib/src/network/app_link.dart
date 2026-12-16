@@ -39,6 +39,11 @@ abstract final class AppLinkText {
       '이 콤마의 kovapilot은 VPN 보기 연결을 지원하지 않아요. kovapilot을 업데이트해 주세요.';
   static const wifiOnly = '콤마와 같은 Wi-Fi에 연결한 뒤 코드를 넣어 주세요.';
   static const failed = '콤마에 연결하지 못했어요. 같은 Wi-Fi인지 확인하고 다시 해 주세요.';
+
+  /// kovalink_review_fixes (L3): the phone's secure storage did not keep the
+  /// token. The comma has used the code up, so a new one is needed.
+  static const notSaved =
+      '이 휴대폰에 연결 정보를 저장하지 못했어요. kovaweb에서 새 코드를 만들어 다시 넣어 주세요.';
 }
 
 class AppLinkClient {

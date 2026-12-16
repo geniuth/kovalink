@@ -401,7 +401,15 @@ class CommaLink extends ChangeNotifier {
       }
       final result = await AppLinkClient(session).confirm(code);
       if (result is! AppLinkAccepted) return result;
-      await tokens.write(pin, result.token);
+      // kovalink_review_fixes (L3): the phone's secure storage may refuse the
+      // token. Then nothing is registered or shown as linked and the error
+      // (it could carry the token) goes no further; the comma used the code
+      // up, so a new one is made on kovaweb.
+      try {
+        await tokens.write(pin, result.token);
+      } catch (_) {
+        return const AppLinkFailed(AppLinkText.notSaved);
+      }
       if (_disposed) return cancelled;
       final comma =
           registered ??
