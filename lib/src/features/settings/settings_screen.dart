@@ -118,8 +118,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return result;
   }
 
+  // kovalink_review_fixes (L1): a screen on its own reads only, like the app's.
   KovaParamsController get _kova =>
-      widget.kovaParams ?? (_ownedKova ??= KovaParamsController());
+      widget.kovaParams ??
+      (_ownedKova ??= KovaParamsController(readOnly: true));
 
   @override
   void initState() {

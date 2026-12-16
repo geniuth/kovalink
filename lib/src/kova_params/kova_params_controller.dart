@@ -5,6 +5,12 @@
 // Write lock (docs/PROTOCOL.md): writes are sent only on a loopback
 // development connection or when a pinned Wi-Fi session and /v1/health
 // agree on the access method. The Gateway reports which settings are writable.
+//
+// kovalink_review_fixes (L1): the app itself reads device settings only -
+// they are changed on kovaweb. A controller made with `readOnly` locks every
+// write before any of the above, so an older gateway that still answers
+// `readWrite` (and takes an earlier owner or loopback connection) gets no
+// write from the app.
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -29,6 +35,10 @@ enum KovaWriteLock {
 
   /// LAN address without pairing: read-only.
   needsPairing,
+
+  /// The app reads only (device settings are changed on kovaweb), whatever
+  /// the comma's document or the connection allows.
+  appReadOnly,
 }
 
 enum KovaNoticeKind { sending, applied, rejected, conflict, timedOut, failed }
@@ -53,6 +63,7 @@ class KovaParamsController extends ChangeNotifier {
     DateTime Function()? clock,
     bool Function()? isAuthenticated,
     this.sessionFor,
+    this.readOnly = false,
   }) : _clientFactory =
            clientFactory ??
            ((endpoint, onError) =>
@@ -67,6 +78,13 @@ class KovaParamsController extends ChangeNotifier {
   /// The open session to the comma at a settings address (the app's
   /// registered comma), used when [connect] is not given one.
   final GatewaySession? Function(String address)? sessionFor;
+
+  /// The app's own read-only policy: true locks every setting and
+  /// [setValue] sends nothing, even when the comma's document says
+  /// `readWrite` (an older gateway) and the connection is authenticated.
+  /// The app's settings connections are made with it; false keeps the older
+  /// behaviour (tests of the write path).
+  final bool readOnly;
 
   GatewaySession? _session;
   bool _sessionAuthenticated = false;
@@ -134,6 +152,7 @@ class KovaParamsController extends ChangeNotifier {
   }
 
   KovaWriteLock get writeLock {
+    if (readOnly) return KovaWriteLock.appReadOnly;
     if (document == null || _client == null) return KovaWriteLock.notConnected;
     if (status == KovaLinkStatus.stale) return KovaWriteLock.stale;
     if (isLoopback || _sessionAuthenticated || _isAuthenticated()) {
@@ -147,6 +166,7 @@ class KovaParamsController extends ChangeNotifier {
     KovaWriteLock.notConnected => '연결하면 바꿀 수 있어요.',
     KovaWriteLock.stale => '다시 연결될 때까지 바꿀 수 없어요.',
     KovaWriteLock.needsPairing => '이 연결에는 설정을 바꿀 권한이 없어요.',
+    KovaWriteLock.appReadOnly => '앱에서는 보기만 해요. 기기 설정은 콤마 설정 웹(kovaweb)에서 바꿔요.',
   };
 
   /// Per-setting line; the connection card shows [writeLockReason].
@@ -155,6 +175,7 @@ class KovaParamsController extends ChangeNotifier {
     KovaWriteLock.notConnected => '연결하면 바꿀 수 있어요.',
     KovaWriteLock.stale => '다시 연결될 때까지 바꿀 수 없어요.',
     KovaWriteLock.needsPairing => '보기만 할 수 있어요.',
+    KovaWriteLock.appReadOnly => '보기만 할 수 있어요. kovaweb에서 바꿔요.',
   };
 
   /// Why [setting] cannot be changed now, or null when it can.
@@ -357,6 +378,8 @@ class KovaParamsController extends ChangeNotifier {
     Object? value, {
     KovaParamSetting? reviewedSetting,
   }) async {
+    // The app's read-only policy: nothing is read or sent for a change.
+    if (readOnly) return null;
     final client = _client;
     final current = document;
     final setting = current?.setting(key);

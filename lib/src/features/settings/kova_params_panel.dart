@@ -365,7 +365,9 @@ class _KovaSafetyNotices extends StatelessWidget {
                       : '설정을 바꿀 수 있어요.')
                 : KovaParamsController.writeLockReason(lock),
           ),
-          if (document.deviceOffroad == false &&
+          // Nothing changes after stopping when the app reads only.
+          if (lock != KovaWriteLock.appReadOnly &&
+              document.deviceOffroad == false &&
               !document.stoppedForUserAction &&
               document.settings.values.any(
                 (s) =>

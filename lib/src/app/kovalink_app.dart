@@ -117,7 +117,12 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
               ? MemoryCommaTokenStore()
               : SecureCommaTokenStore()),
     );
-    kovaParams = KovaParamsController(sessionFor: link.sessionFor);
+    // kovalink_review_fixes (L1): the app reads device settings only (they
+    // are changed on kovaweb), even from an older gateway that says readWrite.
+    kovaParams = KovaParamsController(
+      sessionFor: link.sessionFor,
+      readOnly: true,
+    );
     controller = GatewayController();
     vehicleSupport = VehicleSupportController(
       store:
