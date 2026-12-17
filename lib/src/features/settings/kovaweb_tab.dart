@@ -454,13 +454,19 @@ class KovawebCookieKeeper extends ChangeNotifier {
   /// still be alive, else a new one written down first. A removed
   /// registration of the same comma must be settled before
   /// ([KovawebProblem.cookiesNotCleared] otherwise). A claim is for the
-  /// registration of [pin] as it stands when its work begins (none for the
+  /// registration of [pin] as it stands when requested (none for the
   /// pin of a session only, [kovawebTargetFor]): when that changes while it
   /// waits - removed, or removed and registered again - it ends with
   /// [KovawebProblem.registrationChanged], hands out nothing and keeps no
   /// active profile; it never carries over to the new registration (599932e
   /// 검토 (3)).
   Future<KovawebClaim> claim(GatewayPin pin) async {
+    // Capture at invocation, before either the settings load or the serial queue.
+    final hex = pin.hex;
+    final epoch = _epochOf(hex);
+    final registered = _isRegistered(hex);
+    bool moved() =>
+        _disposed || _epochOf(hex) != epoch || _isRegistered(hex) != registered;
     // a running load first: the table is the store's, not the defaults
     final loading = _settings.loading;
     if (loading != null) await loading;
@@ -470,14 +476,7 @@ class KovawebCookieKeeper extends ChangeNotifier {
       if (_disposed || stores == null) {
         return const KovawebClaim.refused(KovawebProblem.unsupported);
       }
-      // the registration this claim is for, kept to its end
-      final hex = pin.hex;
-      final epoch = _epochOf(hex);
-      final registered = _isRegistered(hex);
-      bool moved() =>
-          _disposed ||
-          _epochOf(hex) != epoch ||
-          _isRegistered(hex) != registered;
+      if (moved()) return _changed;
       if (!_swept) {
         _swept = true;
         await _sweep(stores);
@@ -611,6 +610,9 @@ class KovawebCookieKeeper extends ChangeNotifier {
       );
     }
     _notifyActive();
+    // A new registration may have the same address and pin as the old
+    // target. Notify the tab even if the active profile is still empty.
+    if (!_disposed && now.difference(before).isNotEmpty) notifyListeners();
   }
 
   /// Tells the tabs when an active profile changed (one may be retired).
@@ -856,6 +858,7 @@ class _KovawebTabState extends State<KovawebTab> {
   KovawebTarget? _target;
   String? _profile;
   int _generation = 0;
+  int? _requestEpoch;
   KovawebSurface? _surface;
   _Phase _phase = _Phase.idle;
   KovawebProblem? _problem;
@@ -915,7 +918,16 @@ class _KovawebTabState extends State<KovawebTab> {
   void _profilesChanged() {
     final target = _target;
     final profile = _profile;
-    if (!mounted || target == null || profile == null) return;
+    if (!mounted || target == null) return;
+    if (profile == null) {
+      // A distinct request from the newly registered target, not a retry
+      // by the cancelled claim. Other pins and unrelated writes do nothing.
+      if (widget.cookies._isRegistered(target.pin.hex) &&
+          _requestEpoch != widget.cookies._epochOf(target.pin.hex)) {
+        _open(target);
+      }
+      return;
+    }
     if (widget.cookies.permits(target.pin, profile)) return;
     _open(target);
   }
@@ -940,6 +952,7 @@ class _KovawebTabState extends State<KovawebTab> {
   /// The old view goes; the new one is being prepared (no setState).
   int _begin(KovawebTarget target) {
     _invalidate();
+    _requestEpoch = widget.cookies._epochOf(target.pin.hex);
     if (widget.surfaceFactory == null) {
       _phase = _Phase.failed;
       _problem = KovawebProblem.unsupported;

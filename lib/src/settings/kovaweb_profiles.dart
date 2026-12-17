@@ -49,8 +49,9 @@ class KovawebRetired {
   /// WebView (removeAllCookies and deleteBrowsingData callbacks).
   final bool cleared;
 
-  /// The old data cannot come back to [pin]: cleared, or the profile's
-  /// deletion accepted or no longer listed.
+  /// Releases the re-registration gate after clear callbacks, deletion
+  /// acceptance or observed absence. The retired name stays unavailable;
+  /// none of these results proves late responses have finished.
   bool get settled => cleared || state != KovawebDeletion.waiting;
 
   KovawebRetired copyWith({KovawebDeletion? state, bool? cleared}) =>

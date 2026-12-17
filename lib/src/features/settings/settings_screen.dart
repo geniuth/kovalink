@@ -148,10 +148,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   KovawebCookieKeeper? _ownedCookies;
   KovawebCookieKeeper get _kovawebCookies =>
       widget.kovawebCookies ??
-      (_ownedCookies ??= KovawebCookieKeeper(
+      (_ownedCookies ??= (KovawebCookieKeeper(
         settings: widget.settings,
         stores: defaultKovawebStores(),
-      ));
+      )..watch()));
   late final KovawebSurfaceFactory? _kovawebSurface =
       widget.kovawebSurfaceFactory ?? defaultKovawebSurfaceFactory();
 
