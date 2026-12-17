@@ -12,6 +12,7 @@ import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/kovapilot_endpoints.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
+import 'package:kovalink/src/settings/kovaweb_profiles.dart';
 
 /// Legacy app chrome preference retained for stored-file compatibility.
 /// App chrome now uses the unified bright cockpit palette.
@@ -51,7 +52,7 @@ class AppSettings {
     this.autoConnect = true,
     this.lastDeviceEndpoint,
     this.registeredComma,
-    this.kovawebCookiePin,
+    this.kovawebProfiles = KovawebProfileTable.empty,
     List<RegisteredComma> otherCommas = const [],
     Set<String> favoriteSettingKeys = const {},
     // Keep the public argument name while exposing only an unmodifiable view.
@@ -124,11 +125,10 @@ class AppSettings {
   final RegisteredComma? registeredComma;
   final List<RegisteredComma> _otherCommas;
 
-  /// kovalink_webtab_1217: the pin (64 hex digits) of the comma whose
-  /// kovaweb login cookies the in-app web view keeps; null when nobody's are
-  /// known. Another comma's kovaweb opens only after that store was cleared.
-  /// Not secret (a certificate fingerprint), never sent anywhere.
-  final String? kovawebCookiePin;
+  /// kovalink_webtab_fix4: each comma's own Android WebView profile for its
+  /// kovaweb login, and the retired ones ([KovawebProfileTable]). Not
+  /// secret (certificate fingerprints and random names), never sent anywhere.
+  final KovawebProfileTable kovawebProfiles;
 
   /// Preferred registration first. Addresses are hints, never identities.
   List<RegisteredComma> get registeredCommas => List.unmodifiable([
@@ -142,6 +142,9 @@ class AppSettings {
       registeredComma: rest.firstOrNull,
       clearRegisteredComma: rest.isEmpty,
       otherCommas: rest.skip(1).toList(),
+      // kovalink_webtab_fix4: its kovaweb profile is retired in this very
+      // write - never bound again; a new registration gets a new one
+      kovawebProfiles: kovawebProfiles.retiring(comma.pin.hex, gate: true),
     );
   }
 
@@ -183,8 +186,7 @@ class AppSettings {
     bool clearRegisteredComma = false,
     List<RegisteredComma>? otherCommas,
     Set<String>? favoriteSettingKeys,
-    String? kovawebCookiePin,
-    bool clearKovawebCookiePin = false,
+    KovawebProfileTable? kovawebProfiles,
   }) => AppSettings(
     favoriteSettingKeys: Set.unmodifiable(
       favoriteSettingKeys ?? this.favoriteSettingKeys,
@@ -222,9 +224,7 @@ class AppSettings {
     registeredComma: clearRegisteredComma
         ? null
         : registeredComma ?? this.registeredComma,
-    kovawebCookiePin: clearKovawebCookiePin
-        ? null
-        : kovawebCookiePin ?? this.kovawebCookiePin,
+    kovawebProfiles: kovawebProfiles ?? this.kovawebProfiles,
   );
 
   Map<String, dynamic> toJson() => {
@@ -257,7 +257,7 @@ class AppSettings {
       'registeredCommas': [
         for (final comma in registeredCommas) comma.toJson(),
       ],
-    'kovawebCookiePin': ?kovawebCookiePin,
+    if (!kovawebProfiles.isEmpty) 'kovawebProfiles': kovawebProfiles.toJson(),
   };
 
   /// Tolerant parser: each unknown or invalid field falls back to its
@@ -281,7 +281,6 @@ class AppSettings {
     final modelId = json['vehicleModelId'];
     final lastDevice = json['lastDeviceEndpoint'];
     final favorites = json['favoriteSettingKeys'];
-    final cookiePin = json['kovawebCookiePin'];
     final entries = json['registeredCommas'];
     final seen = <String>{};
     final commas = [
@@ -344,10 +343,7 @@ class AppSettings {
           : null,
       registeredComma: commas.firstOrNull,
       otherCommas: List.unmodifiable(commas.skip(1)),
-      kovawebCookiePin:
-          cookiePin is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(cookiePin)
-          ? cookiePin
-          : null,
+      kovawebProfiles: KovawebProfileTable.fromJson(json['kovawebProfiles']),
     );
   }
 
@@ -429,10 +425,17 @@ class SettingsController extends ChangeNotifier {
   /// in-memory settings.
   String? storageError;
   Future<void> _pending = Future.value();
+  Future<void>? _loading;
 
   AppSettings get value => _value;
 
-  Future<void> load() async {
+  /// The last [load], running or done; null before any (kovaweb profiles
+  /// wait for it, so their table is the store's and not the defaults).
+  Future<void>? get loading => _loading;
+
+  Future<void> load() => _loading = _load();
+
+  Future<void> _load() async {
     try {
       final json = await store.read();
       if (json != null) {
@@ -463,13 +466,13 @@ class SettingsController extends ChangeNotifier {
     return written.then<void>((_) {});
   }
 
-  /// Unlike ordinary UI preferences, cookie ownership authorizes reuse of a
-  /// shared native store. Force a write even after a failed same-value write;
-  /// report the result of this exact queued snapshot (not storageError).
-  Future<bool> persistCookieOwner(String? hex) {
-    final next = hex == null
-        ? _value.copyWith(clearKovawebCookiePin: true)
-        : _value.copyWith(kovawebCookiePin: hex);
+  /// Like [update], but writes even an unchanged value and reports whether
+  /// this very snapshot reached the store (kovaweb profiles: a profile is
+  /// used, and a retirement counts, only after such a write succeeded).
+  Future<bool> updateConfirmed(
+    AppSettings Function(AppSettings current) change,
+  ) {
+    final next = change(_value);
     _value = next;
     final result = _write(next.toJson());
     notifyListeners();

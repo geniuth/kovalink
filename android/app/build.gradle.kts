@@ -84,3 +84,10 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // kovalink_webtab_fix4: WebView profiles for kovaweb (KovawebProfilePlugin.kt).
+    // Exactly the androidx.webkit webview_flutter_android 4.14.1 builds with
+    // (its android/build.gradle.kts) - no other version.
+    implementation("androidx.webkit:webkit:1.15.0")
+}

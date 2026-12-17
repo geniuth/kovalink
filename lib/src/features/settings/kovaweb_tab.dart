@@ -9,8 +9,8 @@
 // browser. JavaScript is on (kovaweb needs it) without any JavaScript
 // channel; no app token, pin or other header goes to the page (kovaweb
 // refuses an Authorization header anyway), no file is read. kovaweb's own
-// login cookie stays in the web view, so a browser registered on kovaweb
-// opens straight away the next time.
+// login cookie stays in that comma's web storage, so a browser registered on
+// kovaweb opens straight away the next time.
 //
 // TLS: [judgeKovawebTls] in the web view's TLS error callback only - the
 // certificate of that very error must have the comma's pin, and the view and
@@ -20,32 +20,63 @@
 // 한계 (숨기지 않음, '강제 핀' 아님): 플랫폼 기본 인증 검증 + 자체서명 오류 시 핀 비교,
 // 모든 연결의 강제 핀 검증은 아님. 핀 비교는 플랫폼이 인증서 검증 오류를 낼 때만 돎.
 // 플랫폼 검증을 통과하는 인증서(정상 PKI·사용자/기관 설치 CA)에는 비교가 안 돎 — 앱 API 의
-// 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 캐시될 수 있음(지우는 공개 API 없음).
+// 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 기억될 수 있음 — 새 웹뷰마다 첫 요청
+// 전에 clearSslPreferences 를 부름(그 표가 프로필별인지는 Chromium 구현 기준 추정, 실기기 미확인).
 //
-// Cookies: the web view's cookie store belongs to one comma (its pin, in the
-// app settings; never trusted on its own on fresh start). Before another comma's kovaweb opens - another pin, even at
-// the same IP - the store is cleared and nothing is requested until that has
-// finished; when clearing fails nothing opens. Removing the registration of
-// that comma clears it too ([KovawebCookieKeeper]).
+// Storage (kovalink_webtab_fix4 — 최소안 12:12 · DESIGN_FIX4 · 비서실장님
+// 12:20): every comma (pin, registration) has its own Android WebView
+// profile - its own cookies and web data - so a late answer of one comma's
+// page can only land in that comma's profile. A profile's random name is
+// written down before its first use ([KovawebProfileTable]) and is never
+// handed out again; a web view is bound to it natively (MULTI_PROFILE,
+// WebViewCompat.setProfile, then getProfile's name compared - proof of the
+// binding only, not of separate TLS allowances or connections) before
+// anything else, and nothing opens when that is not proven. A profile that
+// an old view may still use (alive, or its end unknown) is never reused nor
+// cleared: the comma gets a new one. Removing a registration retires its
+// profile in the same settings write; a new registration of that comma
+// opens only once the old one is settled (its data cleared with the
+// WebView's callbacks, or its deletion accepted). Retired profiles are
+// deleted before anything loads them in a later run; deletion is reported
+// as 삭제 대기 / 삭제 접수 / 목록에서 사라짐, never as finished on the disk.
+// No shared default store (WebViewCookieManager) for kovaweb, no fallback to
+// it. Old views are stopped and destroyed where the platform lets it - best
+// effort, never the reason another comma is safe (that is the profile).
+// iOS (WKWebView): not opened in the app in this version ([kovawebFactoryFor]).
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:kovalink/src/features/settings/kovaweb_policy.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
+import 'package:kovalink/src/settings/kovaweb_profiles.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
-/// What the tab hands one web view: the rules, bound to that view's target
-/// and generation. A view that is not current any more is told so by
-/// [isCurrent]; everything it reports then is ignored.
+/// What the tab hands one web view: the rules, bound to that view's target,
+/// its comma's own profile and its generation. A view that is not current
+/// any more is told so by [isCurrent]; everything it reports then is ignored.
 abstract interface class KovawebSurfaceHost {
   KovawebTarget get target;
 
-  /// False once this view was replaced or the tab went away.
+  /// The comma's own web storage (Android WebView profile name): the view
+  /// is bound to it before anything else ([KovawebCookieKeeper]).
+  String get profile;
+
+  /// [profile] was never bound to a view: the binding must find it absent
+  /// on the device (it creates it).
+  bool get fresh;
+
+  /// The view is bound to [profile] (the device has it now).
+  void bound();
+
+  /// False once this view was replaced, the tab went away or the comma's
+  /// profile was retired.
   bool get isCurrent;
 
   /// Keep a navigation to [url] in the view (kovaweb's origin only).
@@ -75,21 +106,186 @@ abstract interface class KovawebSurfaceHost {
 abstract class KovawebSurface {
   Widget build(BuildContext context);
 
-  /// Installs all restrictions and callbacks before any network request.
+  /// Binds the view to [KovawebSurfaceHost.profile] first, then installs all
+  /// restrictions and callbacks; nothing is requested before. Throws
+  /// [KovawebBlocked] when the binding is not proven.
   Future<void> initialize();
   Future<void> load();
 
-  /// Completes only once this surface can no longer use the cookie store.
+  /// Stops the old page and destroys the view where the platform lets it.
+  /// Best effort: not a proof that it stopped (isolation is the profile).
   Future<void> close();
 }
 
 typedef KovawebSurfaceFactory =
     KovawebSurface Function(KovawebSurfaceHost host);
 
-/// The web views' cookie store.
-abstract interface class KovawebCookies {
-  /// Removes every cookie; throws when that fails.
-  Future<void> clear();
+/// Why a view or a profile did not open; the tab shows [problem] as is.
+class KovawebBlocked implements Exception {
+  const KovawebBlocked(this.problem, {this.collided = false});
+
+  final KovawebProblem problem;
+
+  /// The device already had the profile or another live view used it: that
+  /// name is retired, the next attempt gets a new one.
+  final bool collided;
+
+  @override
+  String toString() => 'KovawebBlocked(${problem.name})';
+}
+
+/// What [KovawebStores.clear] found.
+enum KovawebClear {
+  /// Cookies and web data removed, both reported done by the WebView.
+  cleared,
+
+  /// No such profile on the device.
+  absent,
+
+  /// A view bound to it in this process is still alive: nothing touched.
+  busy,
+
+  /// This WebView has no DELETE_BROWSING_DATA: nothing touched (the profile
+  /// goes with deleteProfile in a later run).
+  unsupported,
+}
+
+/// What [KovawebStores.delete] answered (ProfileStore.deleteProfile).
+enum KovawebDelete {
+  /// true: 삭제 접수 - asynchronous by its documentation, not a finished
+  /// deletion on the disk.
+  accepted,
+
+  /// false: no such profile (never made, or gone).
+  absent,
+
+  /// A view of it lives, or this process has loaded it: a later run.
+  inUse,
+}
+
+/// The per-comma web storages (Android WebView profiles).
+abstract interface class KovawebStores {
+  /// No view bound to [profile] in this process is alive or of unknown end.
+  Future<bool> isFree(String profile);
+
+  /// The kovaweb profiles on the device (ProfileStore.getAllProfileNames).
+  Future<List<String>> names();
+
+  Future<KovawebClear> clear(String profile);
+  Future<KovawebDelete> delete(String profile);
+}
+
+/// The app's own Android adapter
+/// (android/app/src/main/kotlin/io/kova/kovalink/KovawebProfilePlugin.kt) on
+/// top of webview_flutter_android's WebView (its documented native API
+/// `WebViewFlutterAndroidExternalApi.getWebView`, no plugin patch).
+class KovawebAndroid implements KovawebStores {
+  const KovawebAndroid([this.channel = const MethodChannel(channelName)]);
+
+  static const channelName = 'io.kova.kovalink/kovaweb_profile';
+  final MethodChannel channel;
+
+  /// Binds the not yet used WebView [webViewId] to [profile]: native
+  /// MULTI_PROFILE, no live view of [profile] in this process, [fresh]: the
+  /// device has no such profile yet; WebViewCompat.setProfile, then
+  /// getProfile(...).getName() compared. Anything else throws
+  /// [KovawebBlocked] and the view is not opened (an unsupported WebView
+  /// never falls back to the shared default store).
+  Future<void> bind(
+    int webViewId,
+    String profile, {
+    required bool fresh,
+  }) async {
+    Object? answer;
+    try {
+      answer = await channel.invokeMethod<Object?>('bind', {
+        'id': webViewId,
+        'profile': profile,
+        'fresh': fresh,
+      });
+    } on PlatformException catch (error) {
+      throw KovawebBlocked(
+        KovawebProblem.profileFailed,
+        collided: error.code == 'exists' || error.code == 'busy',
+      );
+    } on Object {
+      throw const KovawebBlocked(KovawebProblem.profileFailed);
+    }
+    if (answer == 'unsupported') {
+      throw const KovawebBlocked(KovawebProblem.profileUnsupported);
+    }
+    if (answer != 'bound') {
+      throw const KovawebBlocked(KovawebProblem.profileFailed);
+    }
+  }
+
+  /// WebView.clearSslPreferences on the new view, before its first request
+  /// (DESIGN_FIX4 3절: an aid, not the isolation).
+  Future<void> clearSsl(int webViewId) async {
+    Object? answer;
+    try {
+      answer = await channel.invokeMethod<Object?>('clearSsl', {
+        'id': webViewId,
+      });
+    } on Object {
+      answer = null;
+    }
+    if (answer != 'cleared') {
+      throw const KovawebBlocked(KovawebProblem.profileFailed);
+    }
+  }
+
+  /// Stops the old page, then destroys the view once it has left the view
+  /// hierarchy. The answer ('destroyed', 'deferred', 'gone') is a log line,
+  /// not a receipt.
+  Future<String?> retire(int webViewId) =>
+      channel.invokeMethod<String>('retire', {'id': webViewId});
+
+  @override
+  Future<bool> isFree(String profile) async =>
+      await channel.invokeMethod<Object?>('status', {'profile': profile}) ==
+      'free';
+
+  @override
+  Future<List<String>> names() async {
+    final answer = await channel.invokeMethod<List<Object?>>('names');
+    return [
+      for (final name in answer ?? const <Object?>[])
+        if (name is String) name,
+    ];
+  }
+
+  @override
+  Future<KovawebClear> clear(String profile) async {
+    final answer = await channel.invokeMethod<Object?>('clear', {
+      'profile': profile,
+    });
+    return switch (answer) {
+      'cleared' => KovawebClear.cleared,
+      'absent' => KovawebClear.absent,
+      'busy' => KovawebClear.busy,
+      'unsupported' => KovawebClear.unsupported,
+      _ => throw StateError('kovaweb profile clear: $answer'),
+    };
+  }
+
+  @override
+  Future<KovawebDelete> delete(String profile) async {
+    Object? answer;
+    try {
+      answer = await channel.invokeMethod<Object?>('delete', {
+        'profile': profile,
+      });
+    } on PlatformException catch (error) {
+      if (error.code == 'in_use') return KovawebDelete.inUse;
+      rethrow;
+    }
+    return switch (answer) {
+      'deleted' => KovawebDelete.accepted,
+      'absent' => KovawebDelete.absent,
+      _ => throw StateError('kovaweb profile delete: $answer'),
+    };
+  }
 }
 
 /// The platform's web view (webview_flutter), or null where there is none
@@ -97,162 +293,392 @@ abstract interface class KovawebCookies {
 KovawebSurfaceFactory? defaultKovawebSurfaceFactory() =>
     kovawebFactoryFor(WebViewPlatform.instance);
 
+/// Android: the web view bound to the comma's own profile. Any other
+/// platform (iOS in this version): nothing opens in the app.
 @visibleForTesting
-KovawebSurfaceFactory? kovawebFactoryFor(WebViewPlatform? platform) =>
-    platform == null ? null : _noIsolatedSurface;
-
-// The pinned public Android/WK controllers expose neither an acknowledged
-// destroy/drain nor a per-view isolated cookie profile. Do not create even
-// the first native surface: its old page could still issue requests on a
-// reused IP after the user switches. Removing a widget is not a receipt.
-KovawebSurface _noIsolatedSurface(KovawebSurfaceHost _) =>
-    throw const _IsolationUnavailable();
-
-class _IsolationUnavailable implements Exception {
-  const _IsolationUnavailable();
+KovawebSurfaceFactory? kovawebFactoryFor(
+  WebViewPlatform? platform, {
+  KovawebAndroid android = const KovawebAndroid(),
+}) {
+  if (platform == null) return null;
+  if (platform is AndroidWebViewPlatform) {
+    return (host) => WebViewKovawebSurface(host, android);
+  }
+  return _platformBlocked;
 }
 
-KovawebCookies? defaultKovawebCookies() =>
-    WebViewPlatform.instance == null ? null : WebViewKovawebCookies();
+// iOS: webview_flutter_wkwebview 3.26.2 builds every WKWebView from a
+// configuration with the default data store (its Dart API offers no other
+// store before creation), so another comma at the same IP would share
+// cookies. Not opened until a per-comma store exists (RESULT_FIX4 iOS).
+KovawebSurface _platformBlocked(KovawebSurfaceHost _) =>
+    throw const KovawebBlocked(KovawebProblem.platformBlocked);
 
-class WebViewKovawebCookies implements KovawebCookies {
-  // Returns false when there were none; a failure throws.
-  @override
-  Future<void> clear() => WebViewCookieManager().clearCookies();
+/// This platform's per-comma stores (Android), else null (nothing opens).
+KovawebStores? defaultKovawebStores() =>
+    WebViewPlatform.instance is AndroidWebViewPlatform
+    ? const KovawebAndroid()
+    : null;
+
+/// What [KovawebCookieKeeper.claim] answers: the comma's own profile, or
+/// why there is none.
+@immutable
+class KovawebClaim {
+  const KovawebClaim.profile(String this.profile, {this.fresh = false})
+    : problem = null;
+  const KovawebClaim.refused(KovawebProblem this.problem)
+    : profile = null,
+      fresh = false;
+
+  final String? profile;
+
+  /// Never bound to a view yet (see [KovawebSurfaceHost.fresh]).
+  final bool fresh;
+  final KovawebProblem? problem;
 }
 
-/// Whose kovaweb cookies the web views keep (see the file comment).
-class KovawebCookieKeeper {
+/// Each comma's kovaweb login stays in that comma's own WebView profile (see
+/// the file comment). The table lives in the app settings
+/// ([AppSettings.kovawebProfiles]); an active profile is used, and a
+/// retirement counts, only after the very write that put it there succeeded.
+class KovawebCookieKeeper extends ChangeNotifier {
   KovawebCookieKeeper({
-    this.settings,
-    this.cookies,
+    SettingsController? settings,
+    this.stores,
+    Random? random,
     this.closeTimeout = const Duration(seconds: 5),
-  });
+    this.storeTimeout = const Duration(seconds: 10),
+  }) : _settings = settings ?? SettingsController(store: MemorySettingsStore()),
+       _ownsSettings = settings == null,
+       _random = random ?? Random.secure() {
+    _sawLoaded = _settings.loaded;
+    _durable = _table;
+    _lastActive = _table.active;
+  }
+
+  final SettingsController _settings;
+  final bool _ownsSettings;
+
+  /// Null: no web view here, nothing opens.
+  final KovawebStores? stores;
+  final Random _random;
+
+  /// An old view's close is waited for this long (best effort either way).
   final Duration closeTimeout;
 
-  /// Optional durable marker, never a source of authority after restart.
-  final SettingsController? settings;
+  /// A native call that does not answer within this has failed.
+  final Duration storeTimeout;
 
-  /// Null: no web view here, nothing can be cleared (nothing opens).
-  final KovawebCookies? cookies;
-
-  GatewayPin? _owner;
-  GatewayPin? _claiming;
-  Future<void> _pending = Future.value();
+  // the last table known to be in the store
+  late KovawebProfileTable _durable;
+  late Map<String, String> _lastActive;
+  bool _sawLoaded = false;
+  bool _swept = false;
+  bool _watching = false;
+  bool _disposed = false;
   Set<String>? _registered;
+  final _open = <KovawebSurface, String>{};
+  final _closing = <String, List<Future<void>>>{};
+  final _closed = Expando<Future<void>>();
+  final _settling = <String>{};
+  Future<void> _pending = Future.value();
 
-  // Never trust a legacy/pre-crash disk marker by itself. Each fresh keeper
-  // must clear once. Even an unrelated later settings write that flushes a
-  // previously failed snapshot cannot authorize reuse on restart.
-  GatewayPin? get owner => _owner;
-  KovawebSurface? _active;
-  bool _unsafe = false;
-  bool _revoked = false;
-  int _revision = 0;
+  KovawebProfileTable get _table => _settings.value.kovawebProfiles;
 
-  bool permits(GatewayPin pin) =>
-      !_unsafe && !_revoked && (owner?.matches(pin) ?? false);
-
-  bool attach(KovawebSurface surface, GatewayPin pin) {
-    if (!permits(pin) || _active != null) return false;
-    _active = surface;
-    return true;
+  /// [pin]'s profile: active and written down.
+  String? profileOf(GatewayPin pin) {
+    final name = _table.active[pin.hex];
+    return name != null && _durable.active[pin.hex] == name ? name : null;
   }
 
+  /// A view of [pin] in [profile] may still act (TLS, page, confirm).
+  bool permits(GatewayPin pin, String profile) => profileOf(pin) == profile;
+
+  /// The tab shows [surface] for [profile].
+  void attach(String profile, KovawebSurface surface) =>
+      _open[surface] = profile;
+
+  /// The tab dropped [surface]: it is closed, best effort. Nobody opening
+  /// another comma waits for that - that one has its own profile.
   void retire(KovawebSurface surface) {
-    unawaited(_serial(() => _close(surface)));
+    final profile = _open.remove(surface);
+    final closed = _close(surface);
+    if (profile != null) {
+      final list = _closing[profile] ??= [];
+      list.add(closed);
+      unawaited(closed.whenComplete(() => list.remove(closed)));
+    }
   }
 
-  Future<bool> _close(KovawebSurface surface) async {
-    if (!identical(_active, surface)) return !_unsafe;
+  Future<void> _close(KovawebSurface surface) => _closed[surface] ??= () async {
     try {
       await surface.close().timeout(closeTimeout);
-      _active = null;
-      return true;
     } on Object {
-      _unsafe = true;
-      return false;
+      // not a receipt either way
     }
+  }();
+
+  /// A view was bound to [profile]: the device has it now.
+  void bound(String profile) {
+    if (!_table.unbound.contains(profile)) return;
+    unawaited(_serial(() => _save(_table.boundNow(profile))));
   }
 
-  bool get unsafe => _unsafe || _active != null;
+  /// The device already had [profile], or another live view used it: it is
+  /// retired, [pin] gets a new one next time.
+  void collided(GatewayPin pin, String profile) => unawaited(
+    _serial(() async {
+      if (_table.active[pin.hex] != profile) return;
+      await _save(_table.retiring(pin.hex, gate: false));
+      _notifyActive();
+    }),
+  );
 
-  /// Makes the store [pin]'s: cleared first when it was another comma's or
-  /// nobody's known. False when clearing failed - then open nothing.
-  Future<bool> claim(GatewayPin pin) {
-    final revision = _revision;
+  /// [pin]'s own profile: the one written down unless an old view of it may
+  /// still be alive, else a new one written down first. A removed
+  /// registration of the same comma must be settled before
+  /// ([KovawebProblem.cookiesNotCleared] otherwise).
+  Future<KovawebClaim> claim(GatewayPin pin) async {
+    // a running load first: the table is the store's, not the defaults
+    final loading = _settings.loading;
+    if (loading != null) await loading;
     return _serial(() async {
-      if (unsafe || revision != _revision) return false;
-      _claiming = pin;
-      try {
-        if (!_revoked && (owner?.matches(pin) ?? false)) return true;
-        _owner = null;
-        if (!await _setOwner(null) ||
-            !await _clear() ||
-            !await _setOwner(pin)) {
-          return false;
-        }
-        if (revision != _revision) return false;
-        _owner = pin;
-        _revoked = false;
-        return true;
-      } finally {
-        _claiming = null;
+      _adoptIfLoaded();
+      final stores = this.stores;
+      if (_disposed || stores == null) {
+        return const KovawebClaim.refused(KovawebProblem.unsupported);
       }
+      if (!_swept) {
+        _swept = true;
+        await _sweep(stores);
+      }
+      final hex = pin.hex;
+      // 1. this comma's retirements: written down; a removed registration's
+      // profile settled
+      for (final MapEntry(key: name, value: record)
+          in _table.retired.entries.toList()) {
+        if (record.pin != hex) continue;
+        if (!_durable.retired.containsKey(name) && !await _save(_table)) {
+          return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
+        }
+        if (record.gate && !await _settle(stores, name)) {
+          return const KovawebClaim.refused(KovawebProblem.cookiesNotCleared);
+        }
+      }
+      // 2. its own profile, unless an old view of it may still be alive
+      if (profileOf(pin) case final name?) {
+        if (await _free(stores, name)) {
+          return KovawebClaim.profile(
+            name,
+            fresh: _table.unbound.contains(name),
+          );
+        }
+        // A->B->A with the old A view alive or of unknown end: that profile
+        // is neither reused nor cleared now; the comma gets a new one
+        if (!await _save(_table.retiring(hex, gate: false))) {
+          return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
+        }
+        _notifyActive();
+      }
+      // 3. a new one, written down before its first use
+      final name = _newName();
+      if (!await _save(_table.withActive(hex, name)) ||
+          profileOf(pin) != name) {
+        return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
+      }
+      _notifyActive();
+      return KovawebClaim.profile(name, fresh: true);
     });
   }
 
-  /// Clears the store (the owner's registration was removed).
-  Future<bool> release() {
-    _revision++;
-    _revoked = true;
-    _owner = null;
-    return _serial(() async {
-      final surface = _active;
-      if (_unsafe || (surface != null && !await _close(surface))) return false;
-      return await _setOwner(null) && await _clear();
-    });
-  }
-
-  /// Watches the registrations: when the owner's is removed, [release].
+  /// Watches the registrations: a removed one retires its comma's profile.
   void watch() {
-    final settings = this.settings;
-    if (settings == null) return;
-    _registered = _pins(settings.value);
-    settings.addListener(_onSettings);
+    if (_watching) return;
+    _watching = true;
+    _registered = _pins(_settings.value);
+    _settings.addListener(_onSettings);
   }
 
-  void dispose() => settings?.removeListener(_onSettings);
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_watching) _settings.removeListener(_onSettings);
+    if (_ownsSettings) _settings.dispose();
+    super.dispose();
+  }
 
   void _onSettings() {
-    final now = _pins(settings!.value);
+    if (_disposed) return;
+    _adoptIfLoaded();
+    final value = _settings.value;
+    // a registration that went another way than [AppSettings.withoutComma]
+    final now = _pins(value);
     final before = _registered ?? now;
     _registered = now;
-    final removed = before.difference(now);
-    if (removed.contains(owner?.hex) ||
-        removed.contains(_claiming?.hex) ||
-        removed.contains(settings!.value.kovawebCookiePin)) {
-      unawaited(release());
+    for (final pin in before.difference(now)) {
+      if (value.kovawebProfiles.active[pin] == null) continue;
+      unawaited(_serial(() => _save(_table.retiring(pin, gate: true))));
     }
+    // a removed registration's profile: written down, then settled now
+    // where nothing may still use it (else by a claim or on a later run)
+    final stores = this.stores;
+    for (final MapEntry(key: name, value: record)
+        in value.kovawebProfiles.retired.entries) {
+      if (stores == null || !record.gate || record.settled) continue;
+      if (!_settling.add(name)) continue;
+      unawaited(
+        _serial(() async {
+          if (!_durable.retired.containsKey(name) && !await _save(_table)) {
+            return;
+          }
+          await _settle(stores, name);
+        }),
+      );
+    }
+    _notifyActive();
+  }
+
+  /// Tells the tabs when an active profile changed (one may be retired).
+  void _notifyActive() {
+    final active = _table.active;
+    if (mapEquals(active, _lastActive)) return;
+    _lastActive = active;
+    if (!_disposed) notifyListeners();
   }
 
   static Set<String> _pins(AppSettings value) => {
     for (final comma in value.registeredCommas) comma.pin.hex,
   };
 
-  Future<bool> _clear() async {
-    final cookies = this.cookies;
-    if (cookies == null) return false;
+  void _adoptIfLoaded() {
+    if (_sawLoaded || !_settings.loaded) return;
+    _sawLoaded = true;
+    _durable = _table;
+  }
+
+  /// Writes [next] as the table; true only when that very write succeeded.
+  Future<bool> _save(KovawebProfileTable next) async {
+    if (_disposed) return false;
+    final saved = await _settings.updateConfirmed(
+      (s) => s.copyWith(kovawebProfiles: next),
+    );
+    if (saved && !_disposed) _durable = next;
+    return saved;
+  }
+
+  /// No view of [profile] is alive or of unknown end - here (still open or
+  /// closing) or natively in this process.
+  Future<bool> _free(KovawebStores stores, String profile) async {
+    if (_open.containsValue(profile)) return false;
+    final closing = _closing[profile];
+    if (closing != null && closing.isNotEmpty) {
+      await Future.wait(closing.toList());
+    }
     try {
-      await cookies.clear();
-      return true;
+      return await stores.isFree(profile).timeout(storeTimeout);
     } on Object {
       return false;
     }
   }
 
-  Future<bool> _setOwner(GatewayPin? pin) async =>
-      await settings?.persistCookieOwner(pin?.hex) ?? true;
+  Future<KovawebDelete?> _delete(KovawebStores stores, String profile) async {
+    try {
+      return await stores.delete(profile).timeout(storeTimeout);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<KovawebClear?> _clear(KovawebStores stores, String profile) async {
+    try {
+      return await stores.clear(profile).timeout(storeTimeout);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A removed registration's [profile] (in the serial queue): settled when
+  /// its deletion is accepted (or it is not listed) or its data cleared -
+  /// never while a view of it may be alive. True once settled.
+  Future<bool> _settle(KovawebStores stores, String profile) async {
+    var record = _table.retired[profile];
+    if (record == null || record.settled) return true;
+    if (!await _free(stores, profile)) return false;
+    final deleted = await _delete(stores, profile);
+    if (deleted == KovawebDelete.accepted) {
+      record = record.copyWith(state: KovawebDeletion.accepted);
+    } else if (deleted == KovawebDelete.absent) {
+      record = record.copyWith(state: KovawebDeletion.gone);
+    } else {
+      final cleared = await _clear(stores, profile);
+      if (cleared == KovawebClear.cleared || cleared == KovawebClear.absent) {
+        record = record.copyWith(cleared: true);
+      }
+    }
+    if (!record.settled) return false;
+    await _save(_table.withRetired(profile, record));
+    return true;
+  }
+
+  /// Once per keeper (its first claim): profiles on the device that the
+  /// table does not know are retired; retired ones are deleted before
+  /// anything here loads them (a later run for those in use).
+  Future<void> _sweep(KovawebStores stores) async {
+    List<String>? listed;
+    try {
+      listed = await stores.names().timeout(storeTimeout);
+    } on Object {
+      listed = null;
+    }
+    final unknown = [
+      for (final name in listed ?? const <String>[])
+        if (KovawebProfileTable.namePattern.hasMatch(name) &&
+            !_table.knows(name))
+          name,
+    ];
+    final updates = <String, KovawebRetired>{};
+    final retired = {
+      ..._table.retired,
+      for (final name in unknown) name: const KovawebRetired(),
+    };
+    for (final MapEntry(key: name, value: record) in retired.entries) {
+      var next = record;
+      if (record.state == KovawebDeletion.waiting &&
+          await _free(stores, name)) {
+        final deleted = await _delete(stores, name);
+        if (deleted == KovawebDelete.accepted) {
+          next = next.copyWith(state: KovawebDeletion.accepted);
+        } else if (deleted == KovawebDelete.absent) {
+          next = next.copyWith(state: KovawebDeletion.gone);
+        }
+      } else if (record.state == KovawebDeletion.accepted &&
+          listed != null &&
+          !listed.contains(name)) {
+        next = next.copyWith(state: KovawebDeletion.gone);
+      }
+      if (!identical(next, record)) updates[name] = next;
+    }
+    if (unknown.isEmpty && updates.isEmpty) return;
+    var table = _table;
+    for (final name in unknown) {
+      table = table.retiringUnknown(name);
+    }
+    for (final MapEntry(key: name, value: record) in updates.entries) {
+      table = table.withRetired(name, record);
+    }
+    await _save(table);
+  }
+
+  String _newName() {
+    while (true) {
+      final digits = StringBuffer('kovaweb-');
+      for (var i = 0; i < 16; i++) {
+        digits.write(_random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+      }
+      final name = digits.toString();
+      if (!_table.knows(name) && !_durable.knows(name)) return name;
+    }
+  }
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _pending.then((_) => action());
@@ -305,6 +731,8 @@ class KovawebTab extends StatefulWidget {
 
   /// The picked comma's kovaweb; null: '접속 시도'.
   final ValueListenable<KovawebTarget?> target;
+
+  /// Each comma's own web storage.
   final KovawebCookieKeeper cookies;
 
   /// Null: no web view on this device.
@@ -339,6 +767,7 @@ enum _Phase { idle, preparing, loading, shown, failed }
 
 class _KovawebTabState extends State<KovawebTab> {
   KovawebTarget? _target;
+  String? _profile;
   int _generation = 0;
   KovawebSurface? _surface;
   _Phase _phase = _Phase.idle;
@@ -349,6 +778,7 @@ class _KovawebTabState extends State<KovawebTab> {
   void initState() {
     super.initState();
     widget.target.addListener(_targetChanged);
+    widget.cookies.addListener(_profilesChanged);
     _target = widget.target.value;
     // no setState while the tab is first built
     if (_target case final target?) _continue(_begin(target), target);
@@ -357,6 +787,10 @@ class _KovawebTabState extends State<KovawebTab> {
   @override
   void didUpdateWidget(covariant KovawebTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.cookies, widget.cookies)) {
+      oldWidget.cookies.removeListener(_profilesChanged);
+      widget.cookies.addListener(_profilesChanged);
+    }
     if (!identical(oldWidget.target, widget.target)) {
       oldWidget.target.removeListener(_targetChanged);
       widget.target.addListener(_targetChanged);
@@ -367,11 +801,13 @@ class _KovawebTabState extends State<KovawebTab> {
   @override
   void dispose() {
     widget.target.removeListener(_targetChanged);
+    widget.cookies.removeListener(_profilesChanged);
     _invalidate();
     super.dispose();
   }
 
-  /// A new address or pin: the old view goes first, then the new one opens.
+  /// A new address or pin: the old view goes, the new one opens in its
+  /// comma's own profile.
   void _targetChanged() {
     final next = widget.target.value;
     if (next == _target) return;
@@ -387,11 +823,22 @@ class _KovawebTabState extends State<KovawebTab> {
     }
   }
 
+  /// The shown comma's profile was retired (its registration went): the
+  /// view goes and opens again - in a new profile, once the old is settled.
+  void _profilesChanged() {
+    final target = _target;
+    final profile = _profile;
+    if (!mounted || target == null || profile == null) return;
+    if (widget.cookies.permits(target.pin, profile)) return;
+    _open(target);
+  }
+
   /// Every earlier view stops counting and goes away.
   void _invalidate() {
     _generation++;
     _timeout?.cancel();
     _timeout = null;
+    _profile = null;
     final old = _surface;
     _surface = null;
     if (old != null) widget.cookies.retire(old);
@@ -419,45 +866,43 @@ class _KovawebTabState extends State<KovawebTab> {
   Future<void> _continue(int generation, KovawebTarget target) async {
     final factory = widget.surfaceFactory;
     if (factory == null) return;
-    if (factory == _noIsolatedSurface) {
+    if (identical(factory, _platformBlocked)) {
       // Allow initState to finish before reporting this fail-closed result.
       await Future<void>.value();
       if (_current(generation)) {
-        _fail(generation, KovawebProblem.isolationUnavailable);
+        _fail(generation, KovawebProblem.platformBlocked);
       }
       return;
     }
-    // Another comma's cookies go before the first request to this one.
-    final cleared = await widget.cookies.claim(target.pin);
+    // this comma's own web storage, written down before its first use
+    final claim = await widget.cookies.claim(target.pin);
     if (!_current(generation)) return;
-    if (!cleared) {
-      _fail(
-        generation,
-        widget.cookies.unsafe
-            ? KovawebProblem.isolationUnavailable
-            : KovawebProblem.cookiesNotCleared,
-      );
+    final profile = claim.profile;
+    if (profile == null) {
+      _fail(generation, claim.problem ?? KovawebProblem.profileFailed);
       return;
     }
+    _profile = profile;
     try {
-      final surface = factory(_Host(this, generation, target));
-      if (!widget.cookies.attach(surface, target.pin)) {
-        throw const _IsolationUnavailable();
-      }
+      final surface = factory(
+        _Host(this, generation, target, profile, fresh: claim.fresh),
+      );
       _surface = surface;
+      widget.cookies.attach(profile, surface);
       _timeout = Timer(
         widget.loadTimeout,
         () => _fail(generation, KovawebProblem.timeout),
       );
       await surface.initialize();
       if (!_current(generation)) return;
-      if (!widget.cookies.permits(target.pin)) {
-        throw const _IsolationUnavailable();
+      if (!widget.cookies.permits(target.pin, profile)) {
+        throw const KovawebBlocked(KovawebProblem.profileFailed);
       }
       _show(_Phase.loading, null);
       await surface.load();
-    } on _IsolationUnavailable {
-      _fail(generation, KovawebProblem.isolationUnavailable);
+    } on KovawebBlocked catch (blocked) {
+      if (blocked.collided) widget.cookies.collided(target.pin, profile);
+      _fail(generation, blocked.problem);
     } on Object {
       _fail(generation, KovawebProblem.unreachable);
     }
@@ -604,7 +1049,13 @@ class _KovawebTabState extends State<KovawebTab> {
 }
 
 class _Host implements KovawebSurfaceHost {
-  _Host(this._state, this._generation, this.target);
+  _Host(
+    this._state,
+    this._generation,
+    this.target,
+    this.profile, {
+    required this.fresh,
+  });
 
   final _KovawebTabState _state;
   final int _generation;
@@ -613,8 +1064,18 @@ class _Host implements KovawebSurfaceHost {
   final KovawebTarget target;
 
   @override
+  final String profile;
+
+  @override
+  final bool fresh;
+
+  @override
+  void bound() => _state.widget.cookies.bound(profile);
+
+  @override
   bool get isCurrent =>
-      _state._current(_generation) && _state.widget.cookies.permits(target.pin);
+      _state._current(_generation) &&
+      _state.widget.cookies.permits(target.pin, profile);
 
   @override
   bool keeps(String url) => isCurrent && kovawebKeeps(target, url);
@@ -775,17 +1236,36 @@ class _Problem extends StatelessWidget {
   );
 }
 
-/// The platform web view (webview_flutter 4.14: Android WebView, iOS
-/// WKWebView) for one target.
-// Kept for an adapter with an acknowledged isolation boundary; the default
-// factory above will not instantiate it on either current native backend.
+/// The Android WebView (webview_flutter_android 4.14.1) of one target, bound
+/// to that comma's own profile before anything else ([KovawebAndroid.bind]).
 class WebViewKovawebSurface implements KovawebSurface {
-  WebViewKovawebSurface(this._host);
+  WebViewKovawebSurface(this._host, this._android);
+
+  final KovawebSurfaceHost _host;
+  final KovawebAndroid _android;
+  late final WebViewController _controller = WebViewController();
+  int? _webViewId;
 
   @override
   Future<void> initialize() async {
     final controller = _controller;
-    // NavigationDelegate's convenience constructor does not wait for the
+    final platform = controller.platform;
+    if (platform is! AndroidWebViewController) {
+      throw const KovawebBlocked(KovawebProblem.platformBlocked);
+    }
+    // 1. the comma's own profile first. WebViewCompat.setProfile must come
+    // before any navigation, evaluateJavascript or getProfile; the plugin's
+    // constructor has only sent WebSettings setters and its WebChromeClient
+    // (asynchronous Pigeon calls this code cannot await - their native order
+    // relative to this binding is not observed here, see RESULT_FIX4)
+    final id = _webViewId = platform.webViewIdentifier;
+    await _android.bind(id, _host.profile, fresh: _host.fresh);
+    _host.bound();
+    if (!_host.isCurrent) return;
+    // 2. no SSL allowance remembered for this view (an aid, not the isolation)
+    await _android.clearSsl(id);
+    if (!_host.isCurrent) return;
+    // 3. NavigationDelegate's convenience constructor does not wait for the
     // individual platform registrations (including Android's synchronous
     // navigation override flag). Await each platform operation explicitly.
     final delegate = NavigationDelegate();
@@ -817,20 +1297,15 @@ class WebViewKovawebSurface implements KovawebSurface {
     await controller.setOnJavaScriptConfirmDialog(
       (request) => _host.confirm(request.message),
     );
-    final platform = controller.platform;
-    if (platform is AndroidWebViewController) {
-      await platform.setAllowFileAccess(false);
-      await platform.setAllowContentAccess(false);
-      await platform.setGeolocationEnabled(false);
-    }
+    await platform.setAllowFileAccess(false);
+    await platform.setAllowContentAccess(false);
+    await platform.setGeolocationEnabled(false);
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
   }
 
-  final KovawebSurfaceHost _host;
-  late final WebViewController _controller = WebViewController();
-
   /// The TLS error of this very connection: its certificate and its
-  /// address (Android: the URL; iOS: the protection space's host and port).
+  /// address (Android: the URL; iOS, once it opens: the protection space's
+  /// host and port).
   bool _tlsMatches(Object platform, List<int>? certificateDer) {
     String? scheme;
     String? host;
@@ -860,5 +1335,8 @@ class WebViewKovawebSurface implements KovawebSurface {
   Future<void> load() => _controller.loadRequest(_host.target.origin);
 
   @override
-  Future<void> close() async => throw const _IsolationUnavailable();
+  Future<void> close() async {
+    final id = _webViewId;
+    if (id != null) await _android.retire(id);
+  }
 }

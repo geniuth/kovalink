@@ -88,7 +88,8 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   late final KovaParamsController kovaParams;
   late final CommaLink link;
   // kovalink_webtab_1217: whose kovaweb login cookies the settings >
-  // kovapilot web view keeps; removing that comma's registration clears them.
+  // kovapilot web view keeps - kovalink_webtab_fix4: each comma's in its own
+  // WebView profile; removing that comma's registration clears it.
   late final KovawebCookieKeeper kovawebCookies;
   late final VehicleSupportController vehicleSupport;
   late final VehicleSupportBinding _vehicleSupportBinding;
@@ -129,7 +130,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     );
     kovawebCookies = KovawebCookieKeeper(
       settings: settings,
-      cookies: defaultKovawebCookies(),
+      stores: defaultKovawebStores(),
     )..watch();
     controller = GatewayController();
     vehicleSupport = VehicleSupportController(

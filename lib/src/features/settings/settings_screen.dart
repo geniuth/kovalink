@@ -150,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.kovawebCookies ??
       (_ownedCookies ??= KovawebCookieKeeper(
         settings: widget.settings,
-        cookies: defaultKovawebCookies(),
+        stores: defaultKovawebStores(),
       ));
   late final KovawebSurfaceFactory? _kovawebSurface =
       widget.kovawebSurfaceFactory ?? defaultKovawebSurfaceFactory();
@@ -174,6 +174,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _scroll.dispose();
     _ownedKova?.dispose();
     _kovawebTarget.dispose();
+    _ownedCookies?.dispose();
     super.dispose();
   }
 

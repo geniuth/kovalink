@@ -14,7 +14,9 @@
 // 한계 (숨기지 않음, '강제 핀' 아님): 플랫폼 기본 인증 검증 + 자체서명 오류 시 핀 비교,
 // 모든 연결의 강제 핀 검증은 아님. 핀 비교는 플랫폼이 인증서 검증 오류를 낼 때만 돎.
 // 플랫폼 검증을 통과하는 인증서(정상 PKI·사용자/기관 설치 CA)에는 비교가 안 돎 — 앱 API 의
-// 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 캐시될 수 있음(지우는 공개 API 없음).
+// 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 기억될 수 있음 — kovalink_webtab_fix4:
+// 새 웹뷰마다 첫 요청 전에 clearSslPreferences 를 부르고, 그 표·연결이 콤마마다 따로인 프로필에
+// 묶이는지는 Chromium 구현 기준 추정(실기기 미확인).
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
@@ -174,11 +176,21 @@ enum KovawebProblem {
   /// kovaweb answered the page with an error status.
   refused,
 
-  /// The previous comma's web login could not be removed.
+  /// The web data of this comma's removed registration is not cleared yet;
+  /// a new registration of it opens only after that.
   cookiesNotCleared,
 
-  /// Cannot prove the previous surface has stopped using the cookie jar.
-  isolationUnavailable,
+  /// This comma's own web storage could not be written down on the phone.
+  profileNotSaved,
+
+  /// This phone's Android WebView has no separate profiles (MULTI_PROFILE).
+  profileUnsupported,
+
+  /// The web view could not be bound to this comma's own profile.
+  profileFailed,
+
+  /// Not opened inside the app on this platform in this version (iOS).
+  platformBlocked,
 
   /// No web view on this device.
   unsupported,
@@ -208,9 +220,14 @@ abstract final class KovawebText {
       '콤마 설정 웹에 닿지 못했어요. 콤마와 같은 Wi-Fi인지, kovaweb이 있는 판인지 확인해 주세요.',
     KovawebProblem.timeout => '콤마 설정 웹이 답하지 않아요. 콤마와 같은 Wi-Fi인지 확인해 주세요.',
     KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
-    KovawebProblem.cookiesNotCleared => '이전 콤마의 웹 로그인 정보를 지우지 못해 열지 않았어요.',
-    KovawebProblem.isolationUnavailable =>
-      '이 앱 버전에서는 이전 웹 연결의 안전한 종료를 확인할 수 없어 설정 웹을 열지 않았어요.',
+    KovawebProblem.cookiesNotCleared =>
+      '지운 등록의 웹 로그인 정보를 아직 지우지 못해 열지 않았어요. \'접속 시도\'로 다시 지워 봐요.',
+    KovawebProblem.profileNotSaved => '이 콤마 전용 웹 저장소를 휴대폰에 적지 못해 열지 않았어요.',
+    KovawebProblem.profileUnsupported =>
+      '이 휴대폰의 Android System WebView에는 콤마마다 저장소를 나누는 기능이 없어 앱 안에서 열지 않았어요. WebView를 업데이트한 뒤 \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.profileFailed => '이 콤마 전용 웹 저장소에 연결하지 못해 열지 않았어요.',
+    KovawebProblem.platformBlocked =>
+      '이 앱 버전의 iPhone·iPad에서는 콤마 설정 웹을 앱 안에서 열지 않아요. 콤마마다 저장소를 나누는 기능이 아직 없어요.',
     KovawebProblem.unsupported => '이 기기에서는 앱 안에서 콤마 설정 웹을 열 수 없어요.',
   };
 }

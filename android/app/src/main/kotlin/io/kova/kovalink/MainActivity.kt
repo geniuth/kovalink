@@ -24,6 +24,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // kovalink_webtab_fix4: each comma's kovaweb in its own WebView profile
+        // (after super: webview_flutter_android is registered by then).
+        flutterEngine.plugins.add(KovawebProfilePlugin())
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "io.kova.kovalink/screen_awake"
