@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_pack/model_pack_validator.dart';
 import 'package:kovalink/src/vehicle_pack/safe_zip_reader.dart';
@@ -94,7 +95,7 @@ class VehicleModelImportFlow {
       icon: Icon(
         success ? Icons.check_circle_outline : Icons.block_outlined,
         color: success
-            ? const Color(0xFF58F2C2)
+            ? KovaTheme.success
             : Theme.of(context).colorScheme.error,
       ),
       title: Text(title),

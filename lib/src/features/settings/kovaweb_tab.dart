@@ -49,6 +49,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/features/settings/kovaweb_policy.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -1231,7 +1232,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = this.target;
-    const muted = Color(0xFF62717F);
+    const muted = KovaTheme.muted;
     IconButton button(
       String key,
       String tip,
@@ -1292,7 +1293,7 @@ class _Header extends StatelessWidget {
                 ? KovawebText.about
                 : '${KovawebText.about} · ${target.host}:${target.origin.port}',
             key: const ValueKey('kovaweb-about'),
-            style: const TextStyle(color: muted, fontSize: 12, height: 1.4),
+            style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
           ),
         ],
       ),

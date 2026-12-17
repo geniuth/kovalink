@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/features/road_view/renderer_diagnostics.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 
@@ -72,11 +73,19 @@ class _Title extends StatelessWidget {
   const _Title();
 
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.only(left: 4, bottom: 8, top: 18),
-    child: Text(
-      '진단',
-      style: TextStyle(color: Color(0xFF8E9DA9), fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 8, top: 22),
+    child: Semantics(
+      header: true,
+      child: const Text(
+        '진단',
+        style: TextStyle(
+          color: KovaTheme.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          letterSpacing: .2,
+        ),
+      ),
     ),
   );
 }
@@ -179,7 +188,7 @@ class _RendererDiagnosticsCardState extends State<RendererDiagnosticsCard> {
                           style: const TextStyle(
                             fontSize: 13,
                             height: 1.45,
-                            color: Color(0xFFD3DCE4),
+                            color: KovaTheme.ink,
                           ),
                         ),
                       ),
@@ -190,7 +199,7 @@ class _RendererDiagnosticsCardState extends State<RendererDiagnosticsCard> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF8E9DA9),
+                          color: KovaTheme.muted,
                         ),
                       ),
                     ),
@@ -210,7 +219,7 @@ class _RendererDiagnosticsCardState extends State<RendererDiagnosticsCard> {
                           '$e',
                           style: const TextStyle(
                             fontSize: 11,
-                            color: Color(0xFFB5C0CB),
+                            color: KovaTheme.muted,
                           ),
                         ),
                     ],
@@ -241,11 +250,13 @@ IconData _icon(RendererState state) => switch (state) {
   RendererState.software => Icons.layers_rounded,
 };
 
+// kovalink_unified_ui_1217: token state colors that read on paper (the old
+// ones were for the former dark theme).
 Color _tone(RendererState state) => switch (state) {
-  RendererState.gpu => const Color(0xFF58F2C2),
-  RendererState.checking => const Color(0xFF8EC5FF),
-  RendererState.fallback => const Color(0xFFFFC266),
-  RendererState.software => const Color(0xFFB5C0CB),
+  RendererState.gpu => KovaTheme.success,
+  RendererState.checking => KovaTheme.pending,
+  RendererState.fallback => KovaTheme.warning,
+  RendererState.software => KovaTheme.muted,
 };
 
 class _Row extends StatelessWidget {
@@ -264,7 +275,7 @@ class _Row extends StatelessWidget {
           width: 76,
           child: Text(
             label,
-            style: const TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
+            style: const TextStyle(color: KovaTheme.muted, fontSize: 12),
           ),
         ),
         Expanded(child: Text(value, style: const TextStyle(fontSize: 12))),

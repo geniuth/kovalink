@@ -299,14 +299,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         if (_tab == SettingsTab.install)
                           const InstallGuidePanel()
                         else if (settings != null) ...[
+                          // kovalink_unified_ui_1217 (janpoo 12/17 16:03):
+                          // 연결 → 콤마 설정 웹 → 화면과 로드뷰 → 추가 설정.
+                          // The same settings, keys and callbacks as before;
+                          // only their order and look changed.
+                          const _PageHeading(
+                            title: '앱 설정',
+                            subtitle:
+                                '이 휴대폰의 화면과 연결을 관리해요. 차량 제어 설정은 바뀌지 않습니다.',
+                          ),
+                          _ConnectionCard(
+                            controller: controller,
+                            settings: settings,
+                            link: widget.link,
+                            onOpenConnect: widget.onOpenConnect,
+                          ),
+                          _OpenKovawebButton(
+                            onPressed: () => _select(SettingsTab.kovapilot),
+                          ),
                           _DisplaySection(settings: settings),
                           _LayerSection(settings: settings),
+                          const _GroupHeading(
+                            title: '추가 설정',
+                            subtitle: '쇼룸 화질 · 데모 · 화면에 표시할 차량 · 진단',
+                          ),
                           _ShowroomSection(settings: settings),
                           _DemoSection(
                             settings: settings,
                             controller: controller,
                           ),
-                          _AutoConnectSection(settings: settings),
                           if (widget.library != null)
                             _VehicleModelSection(
                               settings: settings,
@@ -323,8 +344,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               child: Text(
                                 error,
                                 style: const TextStyle(
-                                  color: Color(0xFF976000),
-                                  fontSize: 12,
+                                  color: KovaTheme.warning,
+                                  fontSize: 13,
                                 ),
                               ),
                             ),
@@ -403,13 +424,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           vertical: 4,
                         ),
                         backgroundColor: _tab == tab
-                            ? colors.primary.withValues(alpha: .12)
+                            ? KovaTheme.accentTint
                             : Colors.transparent,
                         foregroundColor: _tab == tab
                             ? KovaTheme.accentText
                             : colors.onSurfaceVariant,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(
+                            KovaTheme.panelRadius,
+                          ),
                         ),
                         textStyle: style.copyWith(
                           fontWeight: _tab == tab
@@ -436,6 +459,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
+/// kovalink_unified_ui_1217: the page title and line under it, as kovaweb's
+/// .kw-page-heading (token headline).
+class _PageHeading extends StatelessWidget {
+  const _PageHeading({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              key: const ValueKey('settings-app-heading'),
+              style: text.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w800,
+                letterSpacing: -.8,
+                height: 1.2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: text.bodyMedium?.copyWith(
+              color: KovaTheme.muted,
+              height: 1.45,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A group of sections: 화면과 로드뷰, 추가 설정 (token title).
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading({required this.title, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final subtitle = this.subtitle;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 30, 4, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                subtitle,
+                style: text.bodySmall?.copyWith(
+                  color: KovaTheme.muted,
+                  height: 1.45,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.title);
 
@@ -443,15 +548,242 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 4, bottom: 8, top: 18),
-    child: Text(
-      title,
-      style: const TextStyle(
-        color: Color(0xFF62717F),
-        fontWeight: FontWeight.w700,
+    padding: const EdgeInsets.only(left: 4, bottom: 8, top: 22),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: const TextStyle(
+          color: KovaTheme.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          letterSpacing: .2,
+        ),
       ),
     ),
   );
+}
+
+/// The sentence under a section title. [strong] keeps safety wording in ink.
+class _SectionNote extends StatelessWidget {
+  const _SectionNote(this.text, {this.strong = false});
+
+  final String text;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: strong ? KovaTheme.ink : KovaTheme.muted,
+        fontSize: 13,
+        height: 1.45,
+      ),
+    ),
+  );
+}
+
+/// kovalink_unified_ui_1217: 연결 상태 first. It reads what the app
+/// already holds (the telemetry connection and the registered comma) and
+/// sends nothing. 장치 연결 관리 is the existing 장치 연결 page and
+/// 콤마 자동으로 찾기 the same setting as before.
+class _ConnectionCard extends StatelessWidget {
+  const _ConnectionCard({
+    required this.controller,
+    required this.settings,
+    this.link,
+    this.onOpenConnect,
+  });
+
+  final GatewayController controller;
+  final SettingsController settings;
+  final CommaLink? link;
+  final VoidCallback? onOpenConnect;
+
+  @override
+  Widget build(BuildContext context) {
+    final link = this.link;
+    return ListenableBuilder(
+      listenable: Listenable.merge([controller.status, ?link]),
+      builder: (context, _) {
+        final text = Theme.of(context).textTheme;
+        final comma = link?.registered;
+        final open = onOpenConnect;
+        return Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Card(
+            key: const ValueKey('settings-connection-card'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _StateBadge(mode: controller.mode),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '내 콤마',
+                                style: text.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                comma == null
+                                    ? '등록한 콤마가 아직 없어요.'
+                                    : '등록한 콤마 · ${comma.endpoints.displayName}',
+                                key: const ValueKey(
+                                  'settings-connection-comma',
+                                ),
+                                style: text.bodySmall?.copyWith(
+                                  color: KovaTheme.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (open != null)
+                            TextButton(
+                              key: const ValueKey('settings-open-connect'),
+                              onPressed: open,
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '장치 연결 관리',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Icon(Icons.chevron_right_rounded, size: 20),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(indent: 20, endIndent: 20),
+                SwitchListTile(
+                  key: const ValueKey('setting-auto-connect'),
+                  title: const Text('콤마 자동으로 찾기'),
+                  subtitle: const Text('같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결해요.'),
+                  value: settings.value.autoConnect,
+                  onChanged: (on) =>
+                      settings.update((s) => s.copyWith(autoConnect: on)),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The telemetry connection in words (as the road view's StatusPill).
+class _StateBadge extends StatelessWidget {
+  const _StateBadge({required this.mode});
+
+  final GatewayMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = KovaTheme.pending.withValues(alpha: .1);
+    final (label, foreground, background) = switch (mode) {
+      GatewayMode.live => ('연결됨', KovaTheme.accentText, KovaTheme.accentTint),
+      GatewayMode.connecting => ('연결 중', KovaTheme.pending, waiting),
+      GatewayMode.demo => ('데모 주행 중', KovaTheme.pending, waiting),
+      GatewayMode.disconnected => (
+        '연결 안 됨',
+        KovaTheme.muted,
+        KovaTheme.surfaceLow,
+      ),
+      GatewayMode.error => ('연결 오류', KovaTheme.danger, KovaTheme.dangerTint),
+    };
+    return Container(
+      key: const ValueKey('settings-connection-state'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+/// 콤마 설정 웹 열기: the kovapilot tab (the comma's kovaweb), the same as
+/// tapping that tab.
+class _OpenKovawebButton extends StatelessWidget {
+  const _OpenKovawebButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
+      child: FilledButton(
+        key: const ValueKey('settings-open-kovaweb'),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(64),
+          padding: const EdgeInsets.fromLTRB(20, 12, 14, 12),
+          alignment: Alignment.centerLeft,
+        ),
+        onPressed: onPressed,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '콤마 설정 웹 열기',
+                    style: text.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '설정 · 버전과 Git · 연결 · 모델 · 기기 관리',
+                    style: text.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: .88),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Colors.white),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _Choice<T> extends StatelessWidget {
@@ -460,6 +792,7 @@ class _Choice<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    this.description,
     super.key,
   });
 
@@ -467,6 +800,9 @@ class _Choice<T> extends StatelessWidget {
   final T value;
   final List<(T, String)> options;
   final ValueChanged<T> onChanged;
+
+  /// A short line under [label]; the chosen value is on the right.
+  final String? description;
 
   Future<void> _choose(BuildContext context) async {
     final selected = await showModalBottomSheet<T>(
@@ -512,13 +848,28 @@ class _Choice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = options.firstWhere((option) => option.$1 == value).$2;
+    final description = this.description;
     return ListTile(
       title: Text(label),
-      subtitle: Text(
-        current,
-        style: const TextStyle(color: KovaTheme.accentText),
+      subtitle: description == null ? null : Text(description),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 140),
+            child: Text(
+              current,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: KovaTheme.accentText,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: KovaTheme.accentText),
+        ],
       ),
-      trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _choose(context),
     );
   }
@@ -535,15 +886,11 @@ class _DisplaySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
-          child: Text('이 휴대폰의 표시 설정입니다. 차량 제어 설정은 바뀌지 않습니다.'),
+        const _GroupHeading(
+          title: '화면과 로드뷰',
+          subtitle: '로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
         ),
-        const _SectionTitle('화면 및 표시'),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text('로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.'),
-        ),
+        const SizedBox(height: 10),
         Card(
           child: Column(
             children: [
@@ -554,6 +901,7 @@ class _DisplaySection extends StatelessWidget {
               _Choice<SceneTheme>(
                 key: const ValueKey('setting-scene-theme'),
                 label: '로드뷰 밝기 테마',
+                description: '휴대폰 로드뷰에만 적용돼요.',
                 value: value.sceneTheme == SceneTheme.night
                     ? SceneTheme.night
                     : SceneTheme.clear,
@@ -576,21 +924,34 @@ class _DisplaySection extends StatelessWidget {
                     settings.update((s) => s.copyWith(speedUnit: v)),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
-                        const Icon(Icons.brightness_6_outlined, size: 20),
+                        const Icon(
+                          Icons.brightness_6_outlined,
+                          size: 20,
+                          color: KovaTheme.muted,
+                        ),
                         const SizedBox(width: 10),
                         const Expanded(
                           child: Text(
                             '로드뷰 밝기',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                        Text('${(value.brightness * 100).round()}%'),
+                        Text(
+                          '${(value.brightness * 100).round()}%',
+                          style: const TextStyle(
+                            color: KovaTheme.accentText,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ],
                     ),
                     Slider(
@@ -608,6 +969,7 @@ class _DisplaySection extends StatelessWidget {
               SwitchListTile(
                 key: const ValueKey('setting-keep-settings-screen-on'),
                 title: const Text('설정 화면 자동 꺼짐 방지'),
+                subtitle: const Text('켜 두면 설정 화면을 보는 동안 휴대폰 화면이 꺼지지 않아요.'),
                 value: value.keepSettingsScreenOn,
                 onChanged: (on) => settings.update(
                   (s) => s.copyWith(keepSettingsScreenOn: on),
@@ -632,10 +994,7 @@ class _ShowroomSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _SectionTitle('정차 쇼룸'),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text('쇼룸 화질만 바뀝니다. 주행 로드뷰는 경량 렌더러를 사용합니다.'),
-        ),
+        const _SectionNote('쇼룸 화질만 바뀝니다. 주행 로드뷰는 경량 렌더러를 사용합니다.'),
         Card(
           child: Column(
             children: [
@@ -682,11 +1041,9 @@ class _LayerSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _SectionTitle('로드뷰 표시 항목'),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text(
-            '차선·주변 객체·모델 예측 경로는 주행 로드뷰에만 적용됩니다. 차선 변경 조건은 좌우 차선의 색으로 표시하며 안전을 보장하지 않습니다. 경로는 모델의 예측이며 제어 명령이나 안전 통로를 뜻하지 않습니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
-          ),
+        const _SectionNote(
+          '차선·주변 객체·모델 예측 경로는 주행 로드뷰에만 적용됩니다. 차선 변경 조건은 좌우 차선의 색으로 표시하며 안전을 보장하지 않습니다. 경로는 모델의 예측이며 제어 명령이나 안전 통로를 뜻하지 않습니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
+          strong: true,
         ),
         Card(
           child: Column(
@@ -771,32 +1128,6 @@ class _DemoSection extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AutoConnectSection extends StatelessWidget {
-  const _AutoConnectSection({required this.settings});
-
-  final SettingsController settings;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _SectionTitle('자동 연결'),
-        Card(
-          child: SwitchListTile(
-            key: const ValueKey('setting-auto-connect'),
-            title: const Text('콤마 자동으로 찾기'),
-            subtitle: const Text('같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결해요.'),
-            value: settings.value.autoConnect,
-            onChanged: (on) =>
-                settings.update((s) => s.copyWith(autoConnect: on)),
           ),
         ),
       ],
@@ -919,7 +1250,7 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
                           if (entry.id == selected)
                             const Icon(
                               Icons.check_circle,
-                              color: Color(0xFF087E8B),
+                              color: KovaTheme.accent,
                             ),
                           if (!entry.builtIn)
                             IconButton(
@@ -1020,7 +1351,7 @@ class VehicleModelCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Color(manifest.appearance.paintArgb),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Color(0xFF62717F)),
+                    border: Border.all(color: KovaTheme.muted),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1037,13 +1368,13 @@ class VehicleModelCard extends StatelessWidget {
               '길이 ${meters(dimensions.length)} m   폭 ${meters(dimensions.width)} m'
               '   높이 ${meters(dimensions.height)} m'
               '   축간거리 ${meters(dimensions.wheelbase)} m',
-              style: const TextStyle(color: Color(0xFF62717F), fontSize: 12),
+              style: const TextStyle(color: KovaTheme.muted, fontSize: 13),
             ),
             for (final warning in result.warnings) ...[
               const SizedBox(height: 6),
               Text(
                 warning,
-                style: const TextStyle(color: Color(0xFF976000), fontSize: 12),
+                style: const TextStyle(color: KovaTheme.warning, fontSize: 13),
               ),
             ],
           ],

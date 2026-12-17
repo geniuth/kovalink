@@ -2,8 +2,11 @@
 // 콤마 웹이 같은 톤앤매너로'). docs/design/kova_design_tokens.json is the one token
 // file, the same bytes as kovapilot
 // openpilot/kovapilot/gateway/kovaweb/static/kova_design_tokens.json (its test pins
-// the same SHA-256 and checks kovaweb.css). Here: KovaTheme and HudColors are
-// those values, so the web page and KovaLink keep one tone. No screen changes.
+// the same SHA-256 and checks kovaweb.css). Here: KovaTheme is those values, so
+// the web page and KovaLink keep one tone.
+// v2 (kovalink_unified_ui_1217, janpoo 12/17 16:03 approved the unified
+// settings concept): new values from that concept; the driving HUD keeps its
+// own HudColors (only success is still the HUD's signal green).
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,7 +18,7 @@ import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 
 // The same constant as kovapilot test_kovaweb_tokens_1216.py.
 const tokensSha256 =
-    '4c1d04b3668aaace4b2e6c5d72080530c41d79f64ba36cf66067b09b0ef5b977';
+    '912b11ce93438ec83713778b6990ef6faf7367711e425405dca905d9c35531a9';
 
 final _file = File('docs/design/kova_design_tokens.json');
 
@@ -54,7 +57,7 @@ void main() {
       'dangerTint': theme.colorScheme.errorContainer,
       'onDangerTint': theme.colorScheme.onErrorContainer,
       'pending': KovaTheme.pending,
-      'success': HudColors.signalGreen,
+      'success': KovaTheme.success,
     };
     expect(light.keys.toSet(), expected.keys.toSet());
     for (final entry in expected.entries) {
@@ -129,5 +132,9 @@ void main() {
     for (final color in state.values) {
       expect(light.containsKey(color), isTrue, reason: '$color');
     }
+  });
+
+  test('success is still the HUD signal green', () {
+    expect(KovaTheme.success.toARGB32(), HudColors.signalGreen.toARGB32());
   });
 }

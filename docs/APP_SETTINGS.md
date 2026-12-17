@@ -8,14 +8,22 @@ Params directly.
 
 The 설정 screen has three tabs that are never mixed:
 
-- 앱: the settings below, stored only on this phone.
-- 연결 세션: facts about the current telemetry, camera and kovapilot settings
-  connections. Nothing there is stored on the car.
-- kovapilot: kovapilot user settings stored on the device, drawn entirely
-  from the gateway's `kova_params` document (`GET /v1/kova-params`). The app
-  holds no list of those settings. Writes are sent only on a loopback
-  development connection until pairing exists; LAN addresses are read-only.
-  See [PROTOCOL.md](PROTOCOL.md) "Settings HTTP".
+- 앱: the settings below, stored only on this phone. Since 12/17
+  (kovalink_unified_ui_1217, the approved unified settings concept) it reads
+  top to bottom: 내 콤마 (the connection state, 장치 연결 관리, 콤마 자동으로
+  찾기) → 콤마 설정 웹 열기 (the kovapilot tab) → 화면과 로드뷰 (display
+  items, 로드뷰 표시 항목) → 추가 설정 (정차 쇼룸, 데모, 화면에 표시할 차량,
+  진단), then the app version. Only the order and look changed; the
+  settings, keys and what they do are the same.
+- kovapilot: the picked comma's settings web (kovaweb) inside the app, with
+  kovaweb 다시 열기, 장치 연결 and Git·차량 정보 above it. kovapilot user
+  settings stay on the device; see [PROTOCOL.md](PROTOCOL.md).
+- 설치 안내: the install guide.
+
+Colors, corner radii and text sizes are the shared kova design tokens
+(`docs/design/kova_design_tokens.json`, the same bytes as kovaweb's
+`kova_design_tokens.json`, pinned by `test/kova_design_tokens_test.dart`).
+The driving HUD keeps its own colors.
 
 ## Items
 

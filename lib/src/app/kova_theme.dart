@@ -1,21 +1,35 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
-import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 
-/// The same graphite-on-paper surfaces and teal used by the driving HUD.
-/// Status text uses deeper amber/red so warnings remain readable on paper.
+/// The app's paper, ink and teal: the shared kova design tokens v2
+/// (docs/design/kova_design_tokens.json, the same bytes as kovaweb's;
+/// kovalink_unified_ui_1217, janpoo 12/17 16:03 approved the unified settings
+/// concept). App pages, sheets and dialogs take these. The driving HUD keeps
+/// its own HudColors (drive_hud.dart); nothing here changes the road view's
+/// drawing or what any control does.
 abstract final class KovaTheme {
-  static const paper = HudColors.glass;
-  static const ink = HudColors.ink;
-  static const muted = HudColors.muted;
-  static const accent = HudColors.engaged;
-  // Small teal text needs slightly more contrast than the HUD control fill.
-  static const accentText = Color(0xFF077580);
-  static const accentTint = HudColors.engagedTint;
-  static const divider = HudColors.faint;
+  static const paper = Color(0xFFF7F9FC);
+  static const ink = Color(0xFF1B2839);
+  static const muted = Color(0xFF657387);
+  static const accent = Color(0xFF166B60);
+  static const accentText = Color(0xFF166B60);
+  static const accentTint = Color(0xFFE5F2EF);
+  static const divider = Color(0xFFDFE5EC);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceLow = Color(0xFFEFF2F6);
+  static const surfaceHigh = Color(0xFFE9EDF2);
+  static const surfaceHighest = Color(0xFFDFE5EC);
   static const warning = Color(0xFF8A5800);
-  static const danger = Color(0xFFBA2433);
+  static const danger = Color(0xFFA23F2D);
+  static const dangerTint = Color(0xFFFFF1ED);
+  static const onDangerTint = Color(0xFF934B3C);
   static const pending = Color(0xFF315EA8);
+  static const success = Color(0xFF159453);
+
+  /// Token radius.card / radius.button / radius.panel.
+  static const cardRadius = 18.0;
+  static const buttonRadius = 14.0;
+  static const panelRadius = 12.0;
 
   static ThemeData light() {
     final scheme =
@@ -35,25 +49,37 @@ abstract final class KovaTheme {
           onSurface: ink,
           onSurfaceVariant: muted,
           surfaceDim: const Color(0xFFE4E9ED),
-          surfaceBright: Colors.white,
-          surfaceContainerLowest: Colors.white,
-          surfaceContainerLow: const Color(0xFFEDF1F4),
+          surfaceBright: surface,
+          surfaceContainerLowest: surface,
+          surfaceContainerLow: surfaceLow,
           surfaceContainer: paper,
-          surfaceContainerHigh: const Color(0xFFE8EDF0),
-          surfaceContainerHighest: const Color(0xFFE1E7EB),
+          surfaceContainerHigh: surfaceHigh,
+          surfaceContainerHighest: surfaceHighest,
           outline: muted,
           outlineVariant: divider,
           error: danger,
           onError: Colors.white,
-          errorContainer: const Color(0xFFFBE4E7),
-          onErrorContainer: const Color(0xFF7C1923),
+          errorContainer: dangerTint,
+          onErrorContainer: onDangerTint,
           surfaceTint: Colors.transparent,
         );
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    // Token font sizes: small, body, bodyLarge, title, titleLarge, headline.
+    final t = base.textTheme;
+    final text = t
+        .copyWith(
+          bodySmall: t.bodySmall!.copyWith(fontSize: 13),
+          bodyMedium: t.bodyMedium!.copyWith(fontSize: 15),
+          bodyLarge: t.bodyLarge!.copyWith(fontSize: 16),
+          titleMedium: t.titleMedium!.copyWith(fontSize: 18),
+          titleLarge: t.titleLarge!.copyWith(fontSize: 24),
+          headlineSmall: t.headlineSmall!.copyWith(fontSize: 30),
+        )
+        .apply(bodyColor: ink, displayColor: ink);
     return base.copyWith(
       scaffoldBackgroundColor: paper,
       canvasColor: paper,
-      textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+      textTheme: text,
       iconTheme: const IconThemeData(color: ink),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -66,18 +92,25 @@ abstract final class KovaTheme {
         foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
       ),
+      // White cards on paper without an outline, as kovaweb's .kw-card.
       cardTheme: CardThemeData(
-        color: paper,
+        color: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: divider),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(cardRadius),
         ),
       ),
+      // Dialog titles stay at the former 24 now that the headline token is 30.
       dialogTheme: const DialogThemeData(
         backgroundColor: paper,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: ink,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
       ),
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: paper,
@@ -100,7 +133,7 @@ abstract final class KovaTheme {
           border: Border.all(color: divider),
           borderRadius: BorderRadius.circular(8),
         ),
-        textStyle: const TextStyle(color: ink, fontSize: 12),
+        textStyle: const TextStyle(color: ink, fontSize: 13),
       ),
       navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: paper,
@@ -133,7 +166,7 @@ abstract final class KovaTheme {
         style: FilledButton.styleFrom(
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(buttonRadius),
           ),
         ),
       ),
@@ -142,7 +175,7 @@ abstract final class KovaTheme {
           foregroundColor: accentText,
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(buttonRadius),
           ),
         ),
       ),

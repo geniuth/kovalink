@@ -6,7 +6,10 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:kovalink/src/app/kova_theme.dart";
 import "package:kovalink/src/app/kovalink_app.dart";
-import "package:kovalink/src/features/road_view/hud/drive_hud.dart";
+
+// kovalink_unified_ui_1217: the app palette is the shared kova design tokens
+// v2 (KovaTheme, docs/design/kova_design_tokens.json); the driving HUD keeps
+// its own HudColors. Before 12/17 these expected the HUD's paper and teal.
 
 double _contrast(Color foreground, Color background) {
   final a = foreground.computeLuminance();
@@ -19,14 +22,14 @@ void main() {
     for (final requested in Brightness.values) {
       final theme = KovaLinkApp.theme(requested);
       expect(theme.brightness, Brightness.light);
-      expect(theme.scaffoldBackgroundColor, HudColors.glass);
-      expect(theme.colorScheme.onSurface, HudColors.ink);
-      expect(theme.colorScheme.primary, HudColors.engaged);
-      expect(theme.cardTheme.color, HudColors.cardGlass);
-      expect(theme.dividerTheme.color, HudColors.faint);
-      expect(theme.textTheme.bodyMedium!.color, HudColors.ink);
+      expect(theme.scaffoldBackgroundColor, KovaTheme.paper);
+      expect(theme.colorScheme.onSurface, KovaTheme.ink);
+      expect(theme.colorScheme.primary, KovaTheme.accent);
+      expect(theme.cardTheme.color, KovaTheme.surface);
+      expect(theme.dividerTheme.color, KovaTheme.divider);
+      expect(theme.textTheme.bodyMedium!.color, KovaTheme.ink);
       expect(theme.inputDecorationTheme.fillColor, Colors.white);
-      expect(theme.navigationBarTheme.indicatorColor, HudColors.engagedTint);
+      expect(theme.navigationBarTheme.indicatorColor, KovaTheme.accentTint);
     }
   });
 
@@ -86,8 +89,8 @@ void main() {
       );
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
       expect(Theme.of(context).brightness, Brightness.light);
-      expect(Theme.of(context).scaffoldBackgroundColor, HudColors.glass);
-      expect(Theme.of(context).colorScheme.onSurface, HudColors.ink);
+      expect(Theme.of(context).scaffoldBackgroundColor, KovaTheme.paper);
+      expect(Theme.of(context).colorScheme.onSurface, KovaTheme.ink);
       navigator.pop();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -145,10 +148,10 @@ void main() {
           .descendant(of: find.byType(Dialog), matching: find.byType(Material))
           .first,
     );
-    expect(dialogMaterial.color, HudColors.glass);
+    expect(dialogMaterial.color, KovaTheme.paper);
     expect(
       DefaultTextStyle.of(tester.element(find.text("설정을 확인하세요"))).style.color,
-      HudColors.ink,
+      KovaTheme.ink,
     );
     Navigator.of(dialog).pop();
     await tester.pumpAndSettle();
@@ -164,7 +167,7 @@ void main() {
           )
           .first,
     );
-    expect(sheetMaterial.color, HudColors.glass);
+    expect(sheetMaterial.color, KovaTheme.paper);
     expect(tester.takeException(), isNull);
   });
 }
