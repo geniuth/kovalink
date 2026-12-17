@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/connect/comma_register_page.dart';
 import 'package:kovalink/src/features/connect/ip_connect_sheet.dart';
-import 'package:kovalink/src/features/connect/kovaweb_card.dart';
-import 'package:kovalink/src/features/connect/tailscale_vpn_card.dart';
-import 'package:kovalink/src/features/connect/vpn_view_link_card.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -14,9 +11,16 @@ import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 import 'package:kovalink/src/widgets/status_pill.dart';
 
-/// 장치 연결: the Finder (commas on this Wi-Fi or hotspot), IP로 연결, the
-/// registered comma, how the connections are doing and 데모 보기. Every
-/// address follows the one comma found or entered ([AppSettings.endpoints]).
+/// 장치 연결: the connection the road view takes its data from - the Finder
+/// (commas on this Wi-Fi or hotspot), IP로 연결, the registered comma, the
+/// drive data and the camera, and 데모 보기. Every address follows the one
+/// comma found or entered ([AppSettings.endpoints]).
+///
+/// kovalink_webtab_1217 (janpoo 12/17 10:03 글 1582926276996366438): this is
+/// for the road view data only. No VPN view link, Tailscale card, owner
+/// registration or kovaweb card here: the comma's settings web (kovaweb) is
+/// the settings > kovapilot tab, and the VPN and owner registration are not
+/// needed by the app.
 class ConnectScreen extends StatelessWidget {
   const ConnectScreen({
     required this.controller,
@@ -105,22 +109,6 @@ class ConnectScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
           ],
-          // kova_kovaweb_1216: owner registration and every device change
-          // are on kovaweb now; this opens it (the comma's Wi-Fi address).
-          if (link != null &&
-              link.session?.localNetworkPin != null &&
-              !link.session!.isClosed) ...[
-            KovawebCard(gateway: link.session!.endpoints.host),
-            const SizedBox(height: 14),
-          ],
-          if (link != null) ...[
-            TailscaleVpnCard(
-              key: ValueKey((link.registered?.pin, link.isOwner)),
-              link: link,
-              readOnly: true,
-            ),
-            const SizedBox(height: 14),
-          ],
           Card(
             key: const ValueKey('telemetry-card'),
             child: Padding(
@@ -193,17 +181,16 @@ class ConnectScreen extends StatelessWidget {
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),
-          // kova_kovaweb_1216_fix2 [인증 고침 A1]: the code made on kovaweb ->
-          // this phone's read-only token for the VPN (last, so nothing above
-          // moves).
-          if (link != null &&
-              link.session != null &&
-              !link.session!.isClosed &&
-              (link.session!.localNetworkPin != null ||
-                  link.session!.sendsToken)) ...[
-            const SizedBox(height: 14),
-            VpnViewLinkCard(link: link),
-          ],
+          const SizedBox(height: 6),
+          const Padding(
+            key: ValueKey('connect-roadview-only'),
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '여기서는 로드뷰에 쓸 주행 정보와 카메라만 연결해요. '
+              '기기 설정·Git·재시작은 설정 > kovapilot 탭의 콤마 설정 웹(kovaweb)에서 해요.',
+              style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
+            ),
+          ),
         ],
       ),
     );
