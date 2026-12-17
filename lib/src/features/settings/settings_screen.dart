@@ -48,6 +48,7 @@ class SettingsScreen extends StatefulWidget {
     this.initialTab,
     this.onTabSelected,
     this.onOpenConnect,
+    this.onOpenRoadView,
     this.link,
     this.autoConnect,
     this.kovawebCookies,
@@ -74,12 +75,19 @@ class SettingsScreen extends StatefulWidget {
   final SettingsTab? initialTab;
 
   /// Another tab was picked. The app replaces this page with that tab's
-  /// route, so back from any tab goes to the drive screen. Null switches
-  /// the tab in place (the screen used on its own, e.g. in tests).
+  /// route. kovalink_mockup_1217 (janpoo 12/17 21:50, 승인 시안 01): the
+  /// 앱 tab is the summary and the other tabs are its detail screens, so back
+  /// from 콤마 설정 웹 or 설치 안내 comes to the summary first, then the drive
+  /// screen. Null switches the tab in place (the screen used on its own,
+  /// e.g. in tests).
   final ValueChanged<SettingsTab>? onTabSelected;
 
-  /// Opens 장치 연결 from the vehicle settings header.
+  /// Opens 장치 연결 (내 콤마 card, bottom bar 연결).
   final VoidCallback? onOpenConnect;
+
+  /// Bottom bar 로드뷰: back to the drive screen. Null pops this page when
+  /// there is one under it.
+  final VoidCallback? onOpenRoadView;
 
   /// kovalink_webtab_1217: the kovapilot tab is the picked comma's kovaweb
   /// (registered comma and its session). Null: registrations only.
@@ -108,6 +116,10 @@ class _SettingsViewMemory {
   final bucket = PageStorageBucket();
 }
 
+/// kovalink_mockup_1217: the 앱 tab's two screens, the summary (시안 01) and
+/// 더 많은 앱 설정 (the settings that left the summary).
+enum _AppView { home, more }
+
 class _SettingsScreenState extends State<SettingsScreen> {
   static final _memories = Expando<_SettingsViewMemory>();
   late final _memory = _memories[widget.controller] ??= _SettingsViewMemory();
@@ -116,17 +128,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.settings?.value.lastSettingsTab ??
         SettingsTab.app,
   );
-  final _tabAnchors = {
-    for (final tab in [
-      SettingsTab.app,
-      SettingsTab.kovapilot,
-      SettingsTab.install,
-    ])
-      tab: GlobalKey(),
-  };
-  (SettingsTab, double, double)? _tabLayout;
+  _AppView _view = _AppView.home;
   KovaParamsController? _ownedKova;
   late ScrollController _scroll = _newScroll(_tab);
+  final _moreScroll = ScrollController();
   Map<SettingsTab, double> get _positions => _memory.positions;
   PageStorageBucket get _pageStorage => _memory.bucket;
 
@@ -175,6 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     _scroll.dispose();
+    _moreScroll.dispose();
     _ownedKova?.dispose();
     _kovawebTarget.dispose();
     _ownedCookies?.dispose();
@@ -182,7 +188,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _select(SettingsTab tab) {
-    if (tab == _tab) return;
+    if (tab == _tab) {
+      if (_view != _AppView.home) setState(() => _view = _AppView.home);
+      return;
+    }
     _rememberTab(tab);
     final open = widget.onTabSelected;
     if (open != null) {
@@ -192,11 +201,91 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final previous = _scroll;
       setState(() {
         _tab = tab;
+        _view = _AppView.home;
         _scroll = _newScroll(tab);
       });
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
     }
   }
+
+  /// kovalink_mockup_1217: the summary (시안 01) is the only screen the
+  /// system back leaves; from a detail screen it comes back here first.
+  bool get _atHome => _tab == SettingsTab.app && _view == _AppView.home;
+
+  void _back() {
+    if (_tab != SettingsTab.app) {
+      _select(SettingsTab.app);
+    } else if (_view != _AppView.home) {
+      setState(() => _view = _AppView.home);
+    }
+  }
+
+  void _showMore() {
+    if (_tab == SettingsTab.app && _view != _AppView.more) {
+      setState(() => _view = _AppView.more);
+    }
+  }
+
+  /// Bottom bar 설정: the summary; on it, back to its top.
+  void _goHome() {
+    if (!_atHome) return _back();
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  /// Bottom bar 로드뷰: the drive screen under settings.
+  void _openRoadView() {
+    final open = widget.onOpenRoadView;
+    if (open != null) return open();
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.popUntil((route) => route.isFirst);
+  }
+
+  void _openDiagnostics(BuildContext context) =>
+      KovaRoutes.open(context, RendererDiagnosticsPage.route());
+
+  /// 앱 정보: the version and build that ended the 앱 tab before.
+  void _openAppInfo(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Column(
+          key: const ValueKey('settings-app-info'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                '앱 정보',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            const AppVersionFooter(),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  String get _detailTitle => switch (_tab) {
+    SettingsTab.app => '더 많은 앱 설정',
+    SettingsTab.session || SettingsTab.kovapilot => '콤마 설정 웹',
+    SettingsTab.install => '설치 안내',
+  };
+
+  String get _detailSubtitle => switch (_tab) {
+    SettingsTab.app => '자동 연결 · 표시 항목 · 쇼룸 화질 · 차량 모델 · 데모 · 진단',
+    SettingsTab.session || SettingsTab.kovapilot => '콤마가 내주는 설정 웹을 앱 안에서 열어요.',
+    SettingsTab.install => 'kovapilot을 콤마에 설치하는 방법이에요.',
+  };
 
   /// The found comma's settings address; null before one is found.
   String? get _settingsAddress => widget.settings?.value.settingsEndpoint;
@@ -244,7 +333,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final controller = widget.controller;
     final vehicleModel = widget.vehicleModel;
     final settings = widget.settings;
-    final modelPicker = widget.modelPicker;
     return AnimatedBuilder(
       animation: Listenable.merge([
         controller.status,
@@ -253,218 +341,418 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _kova,
       ]),
       builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) => PageStorage(
-          bucket: _pageStorage,
-          child: Column(
-            children: [
-              _buildTabs(context, constraints.maxWidth),
-              if (_tab == SettingsTab.kovapilot)
-                Expanded(
-                  child: _kovawebBody(
-                    context,
-                    EdgeInsets.fromLTRB(
-                      math.max(
-                        16,
-                        (constraints.maxWidth - readablePageWidth) / 2,
-                      ),
-                      8,
-                      math.max(
-                        16,
-                        (constraints.maxWidth - readablePageWidth) / 2,
-                      ),
-                      32 + MediaQuery.paddingOf(context).bottom,
+        builder: (context, constraints) {
+          final side = math.max(
+            16.0,
+            (constraints.maxWidth - readablePageWidth) / 2,
+          );
+          // The bottom bar keeps the home indicator inset itself.
+          final padding = EdgeInsets.fromLTRB(side, 8, side, 32);
+          return PopScope(
+            canPop: _atHome,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _back();
+            },
+            child: PageStorage(
+              bucket: _pageStorage,
+              child: Column(
+                children: [
+                  if (!_atHome)
+                    _DetailHeader(
+                      title: _detailTitle,
+                      subtitle: _detailSubtitle,
+                      inset: side,
+                      onBack: _back,
                     ),
+                  Expanded(
+                    child: _tab == SettingsTab.kovapilot
+                        ? _kovawebBody(context, padding)
+                        : _list(context, padding),
                   ),
-                )
-              else
-                Expanded(
-                  child: Scrollbar(
-                    controller: _scroll,
-                    thumbVisibility: true,
-                    child: ListView(
-                      key: PageStorageKey('settings-scroll-${_tab.name}'),
-                      controller: _scroll,
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(
-                        math.max(
-                          16,
-                          (constraints.maxWidth - readablePageWidth) / 2,
-                        ),
-                        8,
-                        math.max(
-                          16,
-                          (constraints.maxWidth - readablePageWidth) / 2,
-                        ),
-                        32 + MediaQuery.paddingOf(context).bottom,
-                      ),
-                      children: [
-                        if (_tab == SettingsTab.install)
-                          const InstallGuidePanel()
-                        else if (settings != null) ...[
-                          // kovalink_unified_ui_1217 (janpoo 12/17 16:03):
-                          // 연결 → 콤마 설정 웹 → 화면과 로드뷰 → 추가 설정.
-                          // The same settings, keys and callbacks as before;
-                          // only their order and look changed.
-                          const _PageHeading(
-                            title: '앱 설정',
-                            subtitle:
-                                '이 휴대폰의 화면과 연결을 관리해요. 차량 제어 설정은 바뀌지 않습니다.',
-                          ),
-                          _ConnectionCard(
-                            controller: controller,
-                            settings: settings,
-                            link: widget.link,
-                            onOpenConnect: widget.onOpenConnect,
-                          ),
-                          _OpenKovawebButton(
-                            onPressed: () => _select(SettingsTab.kovapilot),
-                          ),
-                          _DisplaySection(settings: settings),
-                          _LayerSection(settings: settings),
-                          const _GroupHeading(
-                            title: '추가 설정',
-                            subtitle: '쇼룸 화질 · 데모 · 화면에 표시할 차량 · 진단',
-                          ),
-                          _ShowroomSection(settings: settings),
-                          _DemoSection(
-                            settings: settings,
-                            controller: controller,
-                          ),
-                          if (widget.library != null)
-                            _VehicleModelSection(
-                              settings: settings,
-                              library: widget.library!,
-                              current:
-                                  vehicleModel?.value ??
-                                  VehicleModelLoadResult.bundledDefault,
-                              picker: modelPicker,
-                            ),
-                          const DiagnosticsEntry(),
-                          if (settings.storageError case final error?)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 10),
-                              child: Text(
-                                error,
-                                style: const TextStyle(
-                                  color: KovaTheme.warning,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                        ] else
-                          VehicleModelCard(
-                            result:
-                                vehicleModel?.value ??
-                                VehicleModelLoadResult.bundledDefault,
-                          ),
-                        if (_tab == SettingsTab.app) const AppVersionFooter(),
-                      ],
-                    ),
+                  _SettingsNavBar(
+                    inset: side,
+                    onConnect: widget.onOpenConnect,
+                    onRoadView: _openRoadView,
+                    onSettings: _goHome,
                   ),
-                ),
-            ],
-          ),
-        ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildTabs(BuildContext context, double availableWidth) {
-    final colors = Theme.of(context).colorScheme;
-    final inset = math.max(12.0, (availableWidth - readablePageWidth) / 2);
-    final width = math.max(0.0, availableWidth - inset * 2);
-    final style = Theme.of(
-      context,
-    ).textTheme.labelLarge!.copyWith(fontSize: 14, fontWeight: FontWeight.w700);
-    const items = [
-      (SettingsTab.app, '앱'),
-      (SettingsTab.kovapilot, 'kovapilot'),
-      (SettingsTab.install, '설치 안내'),
+  Widget _list(BuildContext context, EdgeInsets padding) {
+    final more = _tab == SettingsTab.app && _view == _AppView.more;
+    final scroll = more ? _moreScroll : _scroll;
+    final List<Widget> children;
+    if (_tab == SettingsTab.install) {
+      children = const [InstallGuidePanel()];
+    } else if (more) {
+      children = _moreChildren(context);
+    } else {
+      children = _homeChildren(context);
+    }
+    return Scrollbar(
+      controller: scroll,
+      thumbVisibility: true,
+      child: ListView(
+        key: PageStorageKey(
+          more ? 'settings-scroll-app-more' : 'settings-scroll-${_tab.name}',
+        ),
+        controller: scroll,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: padding,
+        children: children,
+      ),
+    );
+  }
+
+  /// kovalink_mockup_1217 (janpoo 12/17 21:46·21:50, 승인 시안 01): the
+  /// summary — 내 콤마, 콤마 설정 웹 열기, the three 화면과 로드뷰 settings
+  /// people change most, then 더 많은 앱 설정 with 설치 안내 · 진단 · 앱 정보.
+  /// Every other setting is on 더 많은 앱 설정 with the same key and value.
+  List<Widget> _homeChildren(BuildContext context) {
+    final settings = widget.settings;
+    if (settings == null) {
+      // Without app settings (older callers, tests): still the way to 콤마
+      // 설정 웹 and the links, as the tab bar was before.
+      return [
+        _OpenKovawebButton(onPressed: () => _select(SettingsTab.kovapilot)),
+        _MoreCard(
+          onOpenInstall: () => _select(SettingsTab.install),
+          onOpenDiagnostics: () => _openDiagnostics(context),
+          onOpenAppInfo: () => _openAppInfo(context),
+        ),
+        const SizedBox(height: 12),
+        VehicleModelCard(
+          result:
+              widget.vehicleModel?.value ??
+              VehicleModelLoadResult.bundledDefault,
+        ),
+        const AppVersionFooter(),
+      ];
+    }
+    return [
+      const _PageHeading(title: '앱 설정', subtitle: '이 휴대폰의 화면과 연결을 관리해요.'),
+      _ConnectionCard(
+        controller: widget.controller,
+        settings: settings,
+        link: widget.link,
+        onOpenConnect: widget.onOpenConnect,
+      ),
+      _OpenKovawebButton(onPressed: () => _select(SettingsTab.kovapilot)),
+      _DisplaySummarySection(settings: settings),
+      _MoreCard(
+        onOpenMore: _showMore,
+        onOpenInstall: () => _select(SettingsTab.install),
+        onOpenDiagnostics: () => _openDiagnostics(context),
+        onOpenAppInfo: () => _openAppInfo(context),
+      ),
+      if (settings.storageError case final error?) _StorageError(error),
     ];
-    var minimumWidth = 88.0;
-    for (final (_, label) in items) {
-      final measure = TextPainter(
-        text: TextSpan(text: label, style: style),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      minimumWidth = math.max(minimumWidth, measure.width + 16);
-      measure.dispose();
-    }
-    final itemWidth = math.max(minimumWidth, (width - 8) / 3);
-    final layout = (_tab, width, itemWidth);
-    if (_tabLayout != layout) {
-      _tabLayout = layout;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _tabLayout != layout) return;
-        final anchor = _tabAnchors[layout.$1]?.currentContext;
-        if (anchor != null) Scrollable.ensureVisible(anchor, alignment: .5);
-      });
-    }
-    return Material(
-      color: colors.surface,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
-        child: SingleChildScrollView(
-          key: const ValueKey('settings-tabs'),
-          scrollDirection: Axis.horizontal,
+  }
+
+  /// 더 많은 앱 설정: what the 앱 tab had after 화면과 로드뷰, in the same
+  /// order, plus 콤마 자동으로 찾기 (from the 내 콤마 card) and 로드뷰 시점·밝기
+  /// (from 화면과 로드뷰). It ends with the version, as the 앱 tab did.
+  List<Widget> _moreChildren(BuildContext context) {
+    final settings = widget.settings;
+    if (settings == null) return _homeChildren(context);
+    return [
+      _ConnectionOptions(settings: settings),
+      _RoadViewScreenSection(settings: settings),
+      _LayerSection(settings: settings),
+      _ShowroomSection(settings: settings),
+      _DemoSection(settings: settings, controller: widget.controller),
+      if (widget.library case final library?)
+        _VehicleModelSection(
+          settings: settings,
+          library: library,
+          current:
+              widget.vehicleModel?.value ??
+              VehicleModelLoadResult.bundledDefault,
+          picker: widget.modelPicker,
+        ),
+      const DiagnosticsEntry(),
+      if (settings.storageError case final error?) _StorageError(error),
+      const AppVersionFooter(),
+    ];
+  }
+}
+
+/// kovalink_mockup_1217: a detail screen's title and the way back to the
+/// summary (시안 03 '‹ 조향·차선'). The system back does the same.
+class _DetailHeader extends StatelessWidget {
+  const _DetailHeader({
+    required this.title,
+    required this.subtitle,
+    required this.inset,
+    required this.onBack,
+  });
+
+  final String title;
+  final String subtitle;
+  final double inset;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    // The header stays a header at large text (2x at most, title in two
+    // lines, the line under it in one), so the body keeps its viewport on a
+    // short landscape phone; the body itself scales fully.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 2,
+      child: Material(
+        key: const ValueKey('settings-detail-header'),
+        color: Theme.of(context).colorScheme.surface,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(math.max(4.0, inset - 12), 6, inset, 6),
           child: Row(
             children: [
-              for (final (tab, label) in items) ...[
-                if (tab != SettingsTab.app) const SizedBox(width: 4),
-                SizedBox(
-                  key: _tabAnchors[tab],
-                  width: itemWidth,
-                  // kovalink_unified_ui_1217 review: one node per tab, so a
-                  // screen reader says the open tab is selected (the
-                  // button's own node did not carry it before).
-                  child: MergeSemantics(
-                    child: Semantics(
-                      selected: _tab == tab,
-                      child: TextButton(
-                        key: ValueKey('settings-tab-${tab.name}'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          backgroundColor: _tab == tab
-                              ? KovaTheme.accentTint
-                              : Colors.transparent,
-                          foregroundColor: _tab == tab
-                              ? KovaTheme.accentText
-                              : colors.onSurfaceVariant,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              KovaTheme.panelRadius,
-                            ),
-                          ),
-                          textStyle: style.copyWith(
-                            fontWeight: _tab == tab
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        onPressed: () => _select(tab),
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          textAlign: TextAlign.center,
+              IconButton(
+                key: const ValueKey('settings-back'),
+                tooltip: '앱 설정으로 돌아가기',
+                icon: const Icon(Icons.chevron_left_rounded, size: 30),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
+                onPressed: onBack,
+              ),
+              const SizedBox(width: 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        key: const ValueKey('settings-detail-title'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ),
-                  ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall?.copyWith(color: KovaTheme.muted),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// kovalink_mockup_1217: 시안 01's bottom bar. 연결 = the existing 장치 연결
+/// page, 로드뷰 = the drive screen under settings, 설정 = this summary. One
+/// node per item with its selected state; 48 px; large text shrinks the label
+/// to the item's width instead of clipping it.
+class _SettingsNavBar extends StatelessWidget {
+  const _SettingsNavBar({
+    required this.inset,
+    required this.onConnect,
+    required this.onRoadView,
+    required this.onSettings,
+  });
+
+  final double inset;
+  final VoidCallback? onConnect;
+  final VoidCallback onRoadView;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = Theme.of(
+      context,
+    ).textTheme.labelLarge!.copyWith(fontSize: 14);
+    Widget item(
+      String key,
+      String label,
+      VoidCallback? onPressed, {
+      bool selected = false,
+      String? tooltip,
+    }) {
+      Widget button = TextButton(
+        key: ValueKey('settings-nav-$key'),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          backgroundColor: selected ? KovaTheme.accentTint : Colors.transparent,
+          foregroundColor: selected
+              ? KovaTheme.accentText
+              : colors.onSurfaceVariant,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(KovaTheme.panelRadius),
+          ),
+          textStyle: style.copyWith(
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+        onPressed: onPressed,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, maxLines: 1, softWrap: false),
+        ),
+      );
+      if (tooltip != null) button = Tooltip(message: tooltip, child: button);
+      return Expanded(
+        child: MergeSemantics(
+          child: Semantics(selected: selected, child: button),
+        ),
+      );
+    }
+
+    // The items line up with the cards above them (the readable width).
+    final side = inset;
+    // A bar stays a bar at large text: labels at 2x at most (the body scales
+    // fully), shrinking further to the item's width rather than clipping.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 2,
+      child: Material(
+        key: const ValueKey('settings-nav'),
+        color: colors.surface,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: KovaTheme.divider)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(side, 6, side, 6),
+              child: Row(
+                children: [
+                  item('connect', '연결', onConnect),
+                  const SizedBox(width: 6),
+                  item(
+                    'road-view',
+                    '로드뷰',
+                    onRoadView,
+                    tooltip: KovaRoutes.backToDrive,
+                  ),
+                  const SizedBox(width: 6),
+                  item('settings', '설정', onSettings, selected: true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// kovalink_mockup_1217: 시안 01 '더 많은 앱 설정' — the settings that left the
+/// summary behind one row — and 설치 안내 · 진단 · 앱 정보 as links under it.
+class _MoreCard extends StatelessWidget {
+  const _MoreCard({
+    this.onOpenMore,
+    required this.onOpenInstall,
+    required this.onOpenDiagnostics,
+    required this.onOpenAppInfo,
+  });
+
+  /// Null (no app settings): the links only.
+  final VoidCallback? onOpenMore;
+  final VoidCallback onOpenInstall;
+  final VoidCallback onOpenDiagnostics;
+  final VoidCallback onOpenAppInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final onOpenMore = this.onOpenMore;
+    Widget link(String key, String label, VoidCallback onPressed) => TextButton(
+      key: ValueKey('settings-open-$key'),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+      ),
+      onPressed: onPressed,
+      child: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Card(
+        key: const ValueKey('settings-more-card'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (onOpenMore != null) ...[
+              ListTile(
+                key: const ValueKey('settings-open-more'),
+                title: Text(
+                  '더 많은 앱 설정',
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                subtitle: const Text('자동 연결 · 표시 항목 · 쇼룸 화질 · 차량 모델 · 데모'),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: KovaTheme.accentText,
+                ),
+                onTap: onOpenMore,
+              ),
+              const Divider(indent: 20, endIndent: 20),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  link('install', '설치 안내', onOpenInstall),
+                  const _Dot(),
+                  link('diagnostics', '진단', onOpenDiagnostics),
+                  const _Dot(),
+                  link('app-info', '앱 정보', onOpenAppInfo),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot();
+
+  @override
+  Widget build(BuildContext context) => const ExcludeSemantics(
+    child: Text('·', style: TextStyle(color: KovaTheme.muted)),
+  );
+}
+
+class _StorageError extends StatelessWidget {
+  const _StorageError(this.error);
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Text(
+      error,
+      style: const TextStyle(color: KovaTheme.warning, fontSize: 13),
+    ),
+  );
 }
 
 /// kovalink_unified_ui_1217: the page title and line under it, as kovaweb's
@@ -503,46 +791,6 @@ class _PageHeading extends StatelessWidget {
               height: 1.45,
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A group of sections: 화면과 로드뷰, 추가 설정 (token title).
-class _GroupHeading extends StatelessWidget {
-  const _GroupHeading({required this.title, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final subtitle = this.subtitle;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 30, 4, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: text.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-            ),
-          ),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                subtitle,
-                style: text.bodySmall?.copyWith(
-                  color: KovaTheme.muted,
-                  height: 1.45,
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -641,8 +889,9 @@ GatewaySession? liveSession(
 
 /// kovalink_unified_ui_1217: 연결 상태 first. It reads what the app
 /// already holds (the telemetry connection and the registered comma) and
-/// sends nothing. 장치 연결 관리 is the existing 장치 연결 page and
-/// 콤마 자동으로 찾기 the same setting as before.
+/// sends nothing. 장치 연결 관리 is the existing 장치 연결 page.
+/// kovalink_mockup_1217: as 시안 01, the card is 연결 상태 · 내 콤마 · 장치 연결
+/// 관리 only; 콤마 자동으로 찾기 (the same setting) is on 더 많은 앱 설정.
 class _ConnectionCard extends StatelessWidget {
   const _ConnectionCard({
     required this.controller,
@@ -738,15 +987,6 @@ class _ConnectionCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Divider(indent: 20, endIndent: 20),
-                SwitchListTile(
-                  key: const ValueKey('setting-auto-connect'),
-                  title: const Text('콤마 자동으로 찾기'),
-                  subtitle: const Text('같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결해요.'),
-                  value: settings.value.autoConnect,
-                  onChanged: (on) =>
-                      settings.update((s) => s.copyWith(autoConnect: on)),
-                ),
               ],
             ),
           ),
@@ -754,6 +994,33 @@ class _ConnectionCard extends StatelessWidget {
       },
     );
   }
+}
+
+/// kovalink_mockup_1217: 콤마 자동으로 찾기, moved from the 내 콤마 card to 더
+/// 많은 앱 설정 (시안 01 keeps 연결 상태 · 장치 연결 관리 in the card). The same
+/// key and value.
+class _ConnectionOptions extends StatelessWidget {
+  const _ConnectionOptions({required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const _SectionTitle('연결'),
+      Card(
+        child: SwitchListTile(
+          key: const ValueKey('setting-auto-connect'),
+          title: const Text('콤마 자동으로 찾기'),
+          subtitle: const Text('같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결해요.'),
+          value: settings.value.autoConnect,
+          onChanged: (on) =>
+              settings.update((s) => s.copyWith(autoConnect: on)),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The telemetry connection in words (as the road view's StatusPill).
@@ -796,7 +1063,8 @@ class _StateBadge extends StatelessWidget {
 }
 
 /// 콤마 설정 웹 열기: the kovapilot tab (the comma's kovaweb), the same as
-/// tapping that tab.
+/// tapping that tab. kovalink_mockup_1217: as 시안 01, the name alone (the
+/// line under it wrapped inside the button on small phones).
 class _OpenKovawebButton extends StatelessWidget {
   const _OpenKovawebButton({required this.onPressed});
 
@@ -818,25 +1086,12 @@ class _OpenKovawebButton extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '콤마 설정 웹 열기',
-                    style: text.titleMedium?.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '설정 · 버전과 Git · 연결 · 모델 · 기기 관리',
-                    style: text.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: .88),
-                    ),
-                  ),
-                ],
+              child: Text(
+                '콤마 설정 웹 열기',
+                style: text.titleMedium?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             const Icon(Icons.chevron_right_rounded, color: Colors.white),
@@ -998,8 +1253,11 @@ bool _fitsOneLine(
   return measure(label, labelStyle) + measure(value, valueStyle) + 80 <= width;
 }
 
-class _DisplaySection extends StatelessWidget {
-  const _DisplaySection({required this.settings});
+/// kovalink_mockup_1217 (시안 01): the three 화면과 로드뷰 settings on the
+/// summary. 로드뷰 시점 and 로드뷰 밝기 moved to 더 많은 앱 설정
+/// ([_RoadViewScreenSection]); keys and values are the same as before.
+class _DisplaySummarySection extends StatelessWidget {
+  const _DisplaySummarySection({required this.settings});
 
   final SettingsController settings;
 
@@ -1009,21 +1267,13 @@ class _DisplaySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _GroupHeading(
-          title: '화면과 로드뷰',
-          subtitle: '로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
-        ),
-        const SizedBox(height: 10),
+        const _SectionTitle('화면과 로드뷰'),
         Card(
           child: Column(
             children: [
-              const ListTile(
-                title: Text('로드뷰 시점'),
-                subtitle: Text('새 로드뷰 · 후방 시점'),
-              ),
               _Choice<SceneTheme>(
                 key: const ValueKey('setting-scene-theme'),
-                label: '로드뷰 밝기 테마',
+                label: '밝기 테마',
                 description: '휴대폰 로드뷰에만 적용돼요.',
                 value: value.sceneTheme == SceneTheme.night
                     ? SceneTheme.night
@@ -1045,6 +1295,47 @@ class _DisplaySection extends StatelessWidget {
                 ],
                 onChanged: (v) =>
                     settings.update((s) => s.copyWith(speedUnit: v)),
+              ),
+              SwitchListTile(
+                key: const ValueKey('setting-keep-settings-screen-on'),
+                title: const Text('화면 꺼짐 방지'),
+                subtitle: const Text('설정 화면을 보고 있을 때'),
+                value: value.keepSettingsScreenOn,
+                onChanged: (on) => settings.update(
+                  (s) => s.copyWith(keepSettingsScreenOn: on),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// kovalink_mockup_1217: 로드뷰 시점 and 로드뷰 밝기 (from 화면과 로드뷰) on 더
+/// 많은 앱 설정, with the note that was under that group.
+class _RoadViewScreenSection extends StatelessWidget {
+  const _RoadViewScreenSection({required this.settings});
+
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = settings.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('로드뷰 화면'),
+        const _SectionNote(
+          '로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
+        ),
+        Card(
+          child: Column(
+            children: [
+              const ListTile(
+                title: Text('로드뷰 시점'),
+                subtitle: Text('새 로드뷰 · 후방 시점'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
@@ -1087,15 +1378,6 @@ class _DisplaySection extends StatelessWidget {
                           settings.update((s) => s.copyWith(brightness: v)),
                     ),
                   ],
-                ),
-              ),
-              SwitchListTile(
-                key: const ValueKey('setting-keep-settings-screen-on'),
-                title: const Text('설정 화면 자동 꺼짐 방지'),
-                subtitle: const Text('켜 두면 설정 화면을 보는 동안 휴대폰 화면이 꺼지지 않아요.'),
-                value: value.keepSettingsScreenOn,
-                onChanged: (on) => settings.update(
-                  (s) => s.copyWith(keepSettingsScreenOn: on),
                 ),
               ),
             ],

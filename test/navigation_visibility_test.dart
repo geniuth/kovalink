@@ -8,6 +8,7 @@ import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'lane_guidance_strip_test.dart' as nav;
+import 'support/settings_nav.dart';
 
 void main() {
   test(
@@ -49,6 +50,8 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
+    // kovalink_mockup_1217: 로드뷰 표시 항목 is on 더 많은 앱 설정.
+    await openMoreSettings(t);
     final toggle = find.byKey(const ValueKey('setting-navigation'));
     await t.scrollUntilVisible(
       toggle,

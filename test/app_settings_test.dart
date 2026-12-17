@@ -311,6 +311,18 @@ void main() {
       await _settle(tester);
     }
 
+    // kovalink_mockup_1217 (승인 시안 01): 표시 항목, 쇼룸, 데모 and the model list
+    // are on 더 많은 앱 설정. Open it like pumpScreen builds: in runAsync, so
+    // the model list's file IO runs for real.
+    Future<void> openMore(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('settings-open-more')));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      });
+      await _settle(tester);
+    }
+
     testWidgets(
       'fixed new road viewpoint; changes theme, unit, layers and demo',
       (tester) async {
@@ -320,13 +332,21 @@ void main() {
           findsNothing,
         );
         expect(find.byKey(const ValueKey("setting-scenery")), findsNothing);
-        expect(find.text("쇼룸 화질"), findsOneWidget);
         expect(find.byKey(const ValueKey('setting-app-theme')), findsNothing);
-        expect(find.text('정차 쇼룸'), findsOneWidget);
-        expect(find.text('로드뷰 시점'), findsOneWidget);
         for (final (key, choice) in [
           ('setting-scene-theme', '어둡게'),
           ('setting-unit', 'mph'),
+        ]) {
+          await tester.tap(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(choice));
+          await tester.pumpAndSettle();
+        }
+        await openMore(tester);
+        expect(find.text("쇼룸 화질"), findsOneWidget);
+        expect(find.text('정차 쇼룸'), findsOneWidget);
+        expect(find.text('로드뷰 시점'), findsOneWidget);
+        for (final (key, choice) in [
           ('setting-render-quality', '절약'),
           ('setting-demo-route', '고속도로'),
         ]) {
@@ -390,6 +410,7 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester, picker: () async => _validPack());
+      await openMore(tester);
       expect(
         find.byKey(const ValueKey('model-khronos-toy-car')),
         findsOneWidget,
@@ -439,6 +460,7 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester, picker: () async => _traversalPack());
+      await openMore(tester);
       await tester.runAsync(() async {
         await tester.tap(find.byKey(const ValueKey('model-import')));
         await Future<void>.delayed(const Duration(milliseconds: 300));

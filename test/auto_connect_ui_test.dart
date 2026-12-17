@@ -13,6 +13,7 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
 import 'support/fake_auto_connect.dart';
+import 'support/settings_nav.dart';
 
 final _wifi = LocalNetwork.named('wlan0', '192.168.0.23');
 final _cell = LocalNetwork.named('rmnet_data0', '10.20.30.40');
@@ -245,6 +246,9 @@ void main() {
       ),
     );
     await tester.pump();
+    // kovalink_mockup_1217 (승인 시안 01): the switch is on 더 많은 앱 설정.
+    expect(find.text('콤마 자동으로 찾기'), findsNothing);
+    await openMoreSettings(tester);
     expect(find.text('콤마 자동으로 찾기'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('setting-auto-connect')));
     await tester.pump();

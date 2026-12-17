@@ -48,9 +48,10 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('install named route replaces settings and back returns home', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217 (승인 시안 01): 설치 안내 is a detail of the summary,
+  // so back comes to the summary first, then home.
+  testWidgets('install named route replaces the summary; back returns to it, '
+      'then home', (tester) async {
     final gateway = GatewayController();
     addTearDown(gateway.dispose);
     final pages = KovaLinkPages(controller: gateway);
@@ -83,6 +84,16 @@ void main() {
       )?.settings.name,
       KovaRoutes.settingsInstall,
     );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(InstallGuidePanel), findsNothing);
+    expect(
+      ModalRoute.of(
+        tester.element(find.byKey(const ValueKey('settings-nav'))),
+      )?.settings.name,
+      KovaRoutes.settingsApp,
+    );
+    expect(find.text('open-settings'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('open-settings'), findsOneWidget);

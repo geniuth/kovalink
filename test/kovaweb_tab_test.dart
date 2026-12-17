@@ -37,6 +37,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import 'support/fake_kova_gateway.dart';
 import 'support/fake_wifi_gateway.dart';
+import 'support/settings_nav.dart';
 
 /// What KovawebProfilePlugin.kt would answer, per profile.
 class FakeStores implements KovawebStores {
@@ -1368,15 +1369,16 @@ void main() {
       );
       await tester.pumpWidget(screen());
       await tester.pump();
-      for (final label in ['앱', 'kovapilot', '설치 안내', 'kovapilot']) {
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const ValueKey('settings-tabs')),
-            matching: find.text(label),
-          ),
-        );
+      // kovalink_mockup_1217: the tabs are reached from the summary now.
+      for (final tab in [
+        SettingsTab.app,
+        SettingsTab.kovapilot,
+        SettingsTab.install,
+        SettingsTab.kovapilot,
+      ]) {
+        await openSettingsTab(tester, tab);
         await tester.pumpAndSettle();
-        expect(find.byType(KovaParamsPanel), findsNothing, reason: label);
+        expect(find.byType(KovaParamsPanel), findsNothing, reason: tab.name);
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

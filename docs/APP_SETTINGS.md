@@ -6,19 +6,29 @@ parameters, no kovapilot developer switches (for example
 `ENABLE_CANFD_LONGITUDINAL_STAGING`), and the app never writes vehicle
 Params directly.
 
-The 설정 screen has three tabs that are never mixed:
+The 설정 screen keeps three parts that are never mixed (앱, kovapilot, 설치
+안내). Since 12/17 21:50 (kovalink_mockup_1217, janpoo: the approved 시안 01
+제대로 반영) there is no tab bar: 앱 is the summary, the other two and 더 많은
+앱 설정 are detail screens with a back arrow, and a bottom bar (연결 · 로드뷰 ·
+설정) stays at the bottom of every settings screen.
 
-- 앱: the settings below, stored only on this phone. Since 12/17
-  (kovalink_unified_ui_1217, the approved unified settings concept) it reads
-  top to bottom: 내 콤마 (the connection state, 장치 연결 관리, 콤마 자동으로
-  찾기) → 콤마 설정 웹 열기 (the kovapilot tab) → 화면과 로드뷰 (display
-  items, 로드뷰 표시 항목) → 추가 설정 (정차 쇼룸, 데모, 화면에 표시할 차량,
-  진단), then the app version. Only the order and look changed; the
-  settings, keys and what they do are the same.
-- kovapilot: the picked comma's settings web (kovaweb) inside the app, with
-  kovaweb 다시 열기, 장치 연결 and Git·차량 정보 above it. kovapilot user
-  settings stay on the device; see [PROTOCOL.md](PROTOCOL.md).
+- 앱 (summary, 시안 01): 앱 설정, 내 콤마 (the connection state and 장치 연결
+  관리), 콤마 설정 웹 열기 (opens the kovapilot part), 화면과 로드뷰 (밝기
+  테마, 속도 단위, 화면 꺼짐 방지), then 더 많은 앱 설정 with the links 설치 안내 ·
+  진단 · 앱 정보 (the app version in a sheet).
+- 더 많은 앱 설정: 콤마 자동으로 찾기, 로드뷰 화면 (시점, 밝기), 로드뷰 표시 항목,
+  정차 쇼룸, 데모, 화면에 표시할 차량, 진단, then the app version. The settings,
+  keys and what they do are the same as before; only where they sit changed.
+- kovapilot (콤마 설정 웹): the picked comma's settings web (kovaweb) inside the
+  app, with kovaweb 다시 열기, 장치 연결 and Git·차량 정보 above it. kovapilot
+  user settings stay on the device; see [PROTOCOL.md](PROTOCOL.md).
 - 설치 안내: the install guide.
+
+Back (the back arrow, the system back, the bottom bar's 설정) from a detail
+screen is the summary; back from the summary, or 로드뷰, is the drive screen.
+The summary's 장치 연결 관리 and the bottom bar's 연결 open 장치 연결. On iOS the edge
+swipe goes back from the summary; on a detail screen it is off (it would skip
+the summary), the back arrow is the way back there.
 
 Colors, corner radii and text sizes are the shared kova design tokens
 (`docs/design/kova_design_tokens.json`, the same bytes as kovaweb's

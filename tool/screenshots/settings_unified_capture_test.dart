@@ -1,12 +1,13 @@
-// kovalink_unified_ui_1217: review captures of the 앱 tab in the approved
-// unified style, its choice sheet, and the kovapilot / 설치 안내 tabs under the
-// same theme. In-memory settings and an example registered comma only; no
+// kovalink_unified_ui_1217 / kovalink_mockup_1217: review captures of the
+// settings screens of the approved 시안 01 — the summary (앱 설정), 더 많은 앱
+// 설정, 콤마 설정 웹 and 설치 안내 with the bottom bar, the choice sheet and the
+// 앱 정보 sheet. Flutter's own rendering in a test (real fonts), not the APK
+// on a phone. In-memory settings and an example registered comma only; no
 // endpoint is contacted. '연결됨' is set on the controller for the picture.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kovalink/src/app/kova_routes.dart';
 import 'package:kovalink/src/app/kovalink_app.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
@@ -18,6 +19,7 @@ import 'shot_support.dart';
 
 void main() {
   for (final (name, size, scale) in [
+    ('mockup390', const Size(390, 844), 1.0),
     ('phone412', const Size(412, 915), 1.0),
     ('narrow320', const Size(320, 640), 1.0),
     ('largefont2', const Size(320, 640), 2.0),
@@ -58,57 +60,82 @@ void main() {
               ).copyWith(textScaler: TextScaler.linear(scale)),
               child: child!,
             ),
-            home: KovaPage(
-              title: '설정',
-              child: SettingsScreen(
-                controller: gateway,
-                settings: settings,
-                link: link,
-                initialTab: SettingsTab.app,
-                onOpenConnect: () {},
+            // As the app's settings page (KovaLinkPages.settingsPage).
+            home: Scaffold(
+              body: SafeArea(
+                bottom: false,
+                child: SettingsScreen(
+                  controller: gateway,
+                  settings: settings,
+                  link: link,
+                  initialTab: SettingsTab.app,
+                  onOpenConnect: () {},
+                  onOpenRoadView: () {},
+                ),
               ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await saveBoundary(tester, boundary, '${name}_app_0');
-      // The choice sheet first. Large text and landscape push 속도 단위 past
-      // the first screen, so scroll the list (not the tab row) to it.
-      final unit = find.byKey(const ValueKey('setting-unit'));
-      await tester.scrollUntilVisible(
-        unit,
-        200,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ),
+      final list = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(unit);
-      await tester.pumpAndSettle();
+      Future<void> pages(String shot) async {
+        await saveBoundary(tester, boundary, '${shot}_0');
+        for (var page = 1; page <= 6; page++) {
+          final position = tester.state<ScrollableState>(list.first).position;
+          if (position.pixels >= position.maxScrollExtent - 1) break;
+          await tester.drag(
+            find.byType(ListView).first,
+            Offset(0, -(size.height - 260)),
+          );
+          await tester.pumpAndSettle();
+          await saveBoundary(tester, boundary, '${shot}_$page');
+        }
+        tester.state<ScrollableState>(list.first).position.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tapKey(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.scrollUntilVisible(target, 200, scrollable: list.first);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await pages('${name}_home');
+      // The choice sheet.
+      await tapKey('setting-unit');
       await saveBoundary(tester, boundary, '${name}_sheet');
       await tester.tapAt(const Offset(8, 8));
       await tester.pumpAndSettle();
-      await tester.drag(find.byType(ListView), const Offset(0, 4000));
+      tester.state<ScrollableState>(list.first).position.jumpTo(0);
       await tester.pumpAndSettle();
-      for (var page = 1; page <= 6; page++) {
-        await tester.drag(
-          find.byType(ListView),
-          Offset(0, -(size.height - 200)),
-        );
-        await tester.pumpAndSettle();
-        await saveBoundary(tester, boundary, '${name}_app_$page');
-      }
-      for (final (label, shot) in [
-        ('kovapilot', 'kovapilot'),
-        ('설치 안내', 'install'),
+      // 앱 정보.
+      await tapKey('settings-open-app-info');
+      await saveBoundary(tester, boundary, '${name}_appinfo');
+      await tester.tapAt(const Offset(8, 8));
+      await tester.pumpAndSettle();
+      tester.state<ScrollableState>(list.first).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      for (final (key, shot) in [
+        ('settings-open-more', 'more'),
+        ('settings-open-kovaweb', 'kovapilot'),
+        ('settings-open-install', 'install'),
       ]) {
-        tester
-            .widget<TextButton>(find.widgetWithText(TextButton, label))
-            .onPressed!();
+        await tapKey(key);
+        if (shot == 'more') {
+          await pages('${name}_more');
+        } else {
+          await saveBoundary(tester, boundary, '${name}_$shot');
+        }
+        await tester.tap(find.byKey(const ValueKey('settings-back')));
         await tester.pumpAndSettle();
-        await saveBoundary(tester, boundary, '${name}_$shot');
+        tester.state<ScrollableState>(list.first).position.jumpTo(0);
+        await tester.pumpAndSettle();
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

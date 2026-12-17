@@ -6,6 +6,8 @@ import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
+import 'support/settings_nav.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,9 +45,10 @@ void main() {
     expect(find.text('앱 버전을 확인할 수 없습니다'), findsOneWidget);
   });
 
-  testWidgets('app tab ends with version and other tabs exclude it', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217 (승인 시안 01): the version moved with the rest of
+  // the 앱 tab's end to 더 많은 앱 설정, and the summary's 앱 정보 link shows it.
+  testWidgets('더 많은 앱 설정 ends with the version, 앱 정보 shows it; the '
+      'summary and the other tabs exclude it', (tester) async {
     metadata('9.8.7', '654');
     final gateway = GatewayController();
     final settings = SettingsController(store: MemorySettingsStore());
@@ -68,19 +71,30 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(AppVersionFooter), findsNothing);
+
+    await tapSettingsKey(tester, 'settings-open-app-info');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-app-info')),
+        matching: find.text('KovaLink 9.8.7 · 빌드 654'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('settings-app-info'))),
+    ).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(AppVersionFooter), findsNothing);
+
+    await openMoreSettings(tester);
+    await tester.pumpAndSettle();
     final list = tester.widget<ListView>(find.byType(ListView).first);
     final children =
         (list.childrenDelegate as SliverChildListDelegate).children;
     expect(children.last, isA<AppVersionFooter>());
-    final scroll = tester
-        .state<ScrollableState>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                widget.axisDirection == AxisDirection.down,
-          ),
-        )
-        .position;
     // Lazy sliver extents change as the longer settings help is laid out.
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('app-version-footer')),
@@ -93,13 +107,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('KovaLink 9.8.7 · 빌드 654').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
-    scroll.jumpTo(0);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('settings-tab-install')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('settings-tab-install')));
+
+    await openSettingsTab(tester, SettingsTab.install);
     await tester.pumpAndSettle();
     expect(find.byType(AppVersionFooter), findsNothing);
     expect(tester.takeException(), isNull);

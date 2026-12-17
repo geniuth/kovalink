@@ -253,8 +253,16 @@ void checkBackButton(WidgetTester tester, LayoutReport report) {
     if (element.findAncestorWidgetOfExactType<Tooltip>()?.message == tip) {
       continue;
     }
-    final rect = _rectOf(element);
+    var rect = _rectOf(element);
     if (rect == null) continue;
+    // kovalink_mockup_1217: only what is drawn counts. A long paragraph in a
+    // scrolling list is clipped by the list's viewport; the part past it
+    // (under the settings bottom bar) is not on screen.
+    final viewport = element.findAncestorStateOfType<ScrollableState>();
+    if (viewport != null && viewport.context is Element) {
+      final clip = _rectOf(viewport.context as Element);
+      if (clip != null) rect = rect.intersect(clip);
+    }
     final hit = rect.deflate(1).intersect(button.deflate(1));
     if (hit.width > 0 && hit.height > 0) {
       final text = (element.renderObject! as RenderParagraph).text

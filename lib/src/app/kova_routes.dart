@@ -4,17 +4,21 @@
 // opened. Only the drive screen at the bottom of the stack leaves the app.
 //
 //   /                          drive screen (always at the bottom)
-//   /connect                   장치 연결 (from vehicle settings header or 자동 연결 chip)  pushed
+//   /connect                   장치 연결 (from settings, its bottom bar 연결, or the 자동 연결 chip)  pushed
 //   /connect/register          콤마 등록 (from 장치 연결)     pushed
-//   /settings/app              설정, 앱 탭                    pushed
+//   /settings/app              설정, 앱 탭 = 요약 (시안 01)      pushed
+//                              (더 많은 앱 설정 is a screen inside this route)
 //   /settings/session          legacy alias for /settings/kovapilot
-//   /settings/kovapilot        설정, kovapilot 탭             replaces the tab shown
-//   /settings/app/diagnostics  진단 (from the 앱 tab)         pushed
+//   /settings/kovapilot        콤마 설정 웹 (요약's 콤마 설정 웹 열기)  replaces the tab shown
+//   /settings/install          설치 안내 (요약's link)           replaces the tab shown
+//   /settings/app/diagnostics  진단 (요약's link, 더 많은 앱 설정)  pushed
 //   /settings/kovapilot/version  kovapilot 버전 (from the kovapilot tab)  pushed
 //
-// Settings tabs replace each other, so back from any tab goes straight to
-// the drive screen. Dialogs and bottom sheets stay what they are (their own
-// popup routes, closed by back first).
+// kovalink_mockup_1217 (janpoo 12/17 21:50, 승인 시안): settings tabs still
+// replace each other, but back from 콤마 설정 웹, 설치 안내 or 더 많은 앱 설정
+// comes to the summary first; back from the summary (or its bottom bar
+// 로드뷰) is the drive screen. Dialogs and bottom sheets stay what they
+// are (their own popup routes, closed by back first).
 import 'package:flutter/material.dart';
 
 abstract final class KovaRoutes {

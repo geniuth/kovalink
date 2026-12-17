@@ -28,6 +28,7 @@ import '../tool/screenshots/shot_support.dart';
 import 'support/device_profiles.dart';
 import 'support/fake_kova_gateway.dart';
 import 'support/layout_probe.dart';
+import 'support/settings_nav.dart';
 
 Duration _s(double seconds) => Duration(milliseconds: (seconds * 1000).round());
 
@@ -121,7 +122,6 @@ Future<List<String>> _checkDevice(
   ))!;
   addTearDown(() => tester.runAsync(() => root.delete(recursive: true)));
   final report = LayoutReport();
-  final tabs = find.byKey(const ValueKey('settings-tabs'));
   report.errors.addAll(
     await collectFlutterErrors(() async {
       for (final (route, t) in [
@@ -148,20 +148,18 @@ Future<List<String>> _checkDevice(
       checkBackButton(tester, report);
       await _scrollThrough(tester, report);
 
-      expect(
-        find.descendant(of: tabs, matching: find.text('연결 상태')),
-        findsNothing,
-      );
+      // kovalink_mockup_1217 (승인 시안 01): no tab bar; the summary and
+      // its detail screens 더 많은 앱 설정, 설치 안내 and 콤마 설정 웹.
+      expect(find.byKey(const ValueKey('settings-tabs')), findsNothing);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
-      await tester.tap(find.descendant(of: tabs, matching: find.text('설치 안내')));
-      await _settle(tester);
+      await openMoreSettings(tester);
+      checkBackButton(tester, report);
+      await _scrollThrough(tester, report);
+      await openSettingsTab(tester, SettingsTab.install);
       checkBackButton(tester, report);
       await _scrollThrough(tester, report);
 
-      await tester.tap(
-        find.descendant(of: tabs, matching: find.text('kovapilot')),
-      );
-      await _settle(tester);
+      await openSettingsTab(tester, SettingsTab.kovapilot);
       await tester.ensureVisible(
         find.byKey(const ValueKey('kova-open-connect')),
       );
@@ -350,12 +348,23 @@ void main() {
       await _pumpHome(tester, root);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
-      final tabs = tester.getRect(find.byKey(const ValueKey('settings-tabs')));
-      expect(tabs.width, lessThanOrEqualTo(720));
-      // Centered in the space beside the insets.
+      // kovalink_mockup_1217: the summary's cards (the tab bar is gone) and
+      // the bottom bar's items keep the readable width, centered.
       final mid =
           (device.padding.left + device.width - device.padding.right) / 2;
-      expect((tabs.center.dx - mid).abs(), lessThan(1));
+      for (final key in ['settings-connection-card', 'settings-nav']) {
+        final rect = key == 'settings-nav'
+            ? tester
+                  .getRect(find.byKey(const ValueKey('settings-nav-connect')))
+                  .expandToInclude(
+                    tester.getRect(
+                      find.byKey(const ValueKey('settings-nav-settings')),
+                    ),
+                  )
+            : tester.getRect(find.byKey(ValueKey(key)));
+        expect(rect.width, lessThanOrEqualTo(720), reason: key);
+        expect((rect.center.dx - mid).abs(), lessThan(1), reason: key);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

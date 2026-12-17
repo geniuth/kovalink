@@ -173,7 +173,8 @@ void main() {
           await t.pumpAndSettle();
           expect(routes.current, KovaRoutes.settingsApp);
           Navigator.of(
-            t.element(find.byKey(const ValueKey('settings-tabs'))),
+            // kovalink_mockup_1217: the settings screen's bottom bar.
+            t.element(find.byKey(const ValueKey('settings-nav'))),
           ).pop();
           await t.pumpAndSettle();
           // Same full shell in driving mode: navigation remains present,

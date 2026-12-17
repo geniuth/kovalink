@@ -114,25 +114,35 @@ class KovaLinkPages {
       KovaPageRoute(
         name: settingsRoute(tab),
         instant: instant,
-        builder: (context) => KovaPage(
-          title: "설정",
-          child: SettingsScreen(
-            controller: controller,
-            vehicleModel: vehicleModel,
-            vehicleSupport: vehicleSupport,
-            settings: settings,
-            library: library,
-            modelPicker: modelPicker,
-            kovaParams: kovaParams,
-            initialTab: tab,
-            link: link,
-            autoConnect: autoConnect,
-            kovawebCookies: kovawebCookies,
-            onOpenConnect: () =>
-                KovaRoutes.open(context, connectPage(fromSettings: true)),
-            // Tabs replace each other: back from any tab is the drive screen.
-            onTabSelected: (next) =>
-                KovaRoutes.replace(context, settingsPage(next, instant: true)),
+        // kovalink_mockup_1217 (승인 시안 01): the settings screen draws its
+        // own way back (a detail screen's header, the bottom bar's 로드뷰),
+        // so no page header on top.
+        builder: (context) => Scaffold(
+          body: SafeArea(
+            bottom: false,
+            child: SettingsScreen(
+              controller: controller,
+              vehicleModel: vehicleModel,
+              vehicleSupport: vehicleSupport,
+              settings: settings,
+              library: library,
+              modelPicker: modelPicker,
+              kovaParams: kovaParams,
+              initialTab: tab,
+              link: link,
+              autoConnect: autoConnect,
+              kovawebCookies: kovawebCookies,
+              onOpenConnect: () =>
+                  KovaRoutes.open(context, connectPage(fromSettings: true)),
+              onOpenRoadView: () =>
+                  Navigator.of(context).popUntil((route) => route.isFirst),
+              // Tabs replace each other; back from 콤마 설정 웹 or 설치 안내
+              // replaces it with the 앱 tab (the summary), then the drive.
+              onTabSelected: (next) => KovaRoutes.replace(
+                context,
+                settingsPage(next, instant: true),
+              ),
+            ),
           ),
         ),
       );

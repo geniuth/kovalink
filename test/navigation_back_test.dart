@@ -1,6 +1,8 @@
 // Back navigation: every full-screen page is a route, so the Android back
 // button, the Android 13+ predictive back gesture and the iOS edge swipe
 // all walk back to the drive screen; only the drive screen leaves the app.
+// kovalink_mockup_1217 (승인 시안 01): a settings detail (콤마 설정 웹, 설치 안내,
+// 더 많은 앱 설정) comes back to the settings summary first.
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -149,10 +151,9 @@ Future<Object?> _backGesture(
 ModalRoute<dynamic> _routeOf(WidgetTester tester, Finder finder) =>
     ModalRoute.of(tester.element(finder))!;
 
-Finder _tab(String label) => find.descendant(
-  of: find.byKey(const ValueKey('settings-tabs')),
-  matching: find.text(label),
-);
+/// kovalink_mockup_1217: no tab bar; the settings summary's buttons
+/// (kovaweb = 콤마 설정 웹 열기, install, diagnostics, more = 더 많은 앱 설정).
+Finder _summary(String key) => find.byKey(ValueKey('settings-open-$key'));
 
 void main() {
   testWidgets('background resume clears nested pages and dialogs to drive', (
@@ -243,12 +244,12 @@ void main() {
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
-    expect(find.byKey(const ValueKey('settings-tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
     expect(platform.frameworkHandlesBack, isTrue);
 
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
-    expect(find.byKey(const ValueKey('settings-tabs')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
     expect(find.byTooltip('설정'), findsOneWidget);
     expect(platform.closed, isFalse);
     // Back on the drive screen is the system's again (back to home).
@@ -263,7 +264,7 @@ void main() {
       final stack = await _pumpApp(tester);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
-      await tester.tap(_tab('kovapilot'));
+      await tester.tap(_summary('kovaweb'));
       await _settle(tester);
       await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await _settle(tester);
@@ -284,30 +285,44 @@ void main() {
     },
   );
 
-  testWidgets('settings tabs replace each other: one back from any tab', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217 (승인 시안 01): 콤마 설정 웹 and 설치 안내 replace the
+  // summary; back, the back arrow or the bottom bar's 설정 is the summary,
+  // and only back from the summary is the drive screen.
+  testWidgets('settings details replace the summary: back is the summary, '
+      'then the drive', (tester) async {
     final platform = _Platform(tester);
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    expect(_tab('연결 상태'), findsNothing);
+    expect(find.text('연결 상태'), findsNothing);
     expect(find.byKey(const ValueKey('session-card')), findsNothing);
     expect(find.byKey(const ValueKey('settings-connect-entry')), findsNothing);
-    await tester.tap(_tab('설치 안내'));
+    await tester.tap(_summary('install'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsInstall]);
     expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
-    await tester.tap(_tab('kovapilot'));
+    await _systemBack(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    await tester.tap(_summary('kovaweb'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
-    await tester.tap(_tab('앱'));
+    await tester.tap(find.byKey(const ValueKey('settings-nav-settings')));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
-    await tester.tap(_tab('kovapilot'));
+    await tester.tap(_summary('kovaweb'));
     await _settle(tester);
-
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    await tester.tap(_summary('more'));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('setting-lanes')), findsOneWidget);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    await _systemBack(tester);
+    expect(find.byKey(const ValueKey('setting-lanes')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-app-heading')), findsOneWidget);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
     expect(find.byTooltip('설정'), findsOneWidget);
@@ -315,23 +330,24 @@ void main() {
     await _done(tester);
   });
 
-  testWidgets('the page back button goes to the drive screen too', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217: the bottom bar's 로드뷰 (tooltip 주행 화면으로
+  // 돌아가기) took over the page header's back button.
+  testWidgets('the bottom bar 로드뷰 goes to the drive screen from any '
+      'settings screen', (tester) async {
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('kovapilot'));
+    await tester.tap(_summary('kovaweb'));
     await _settle(tester);
     await tester.tap(find.byTooltip(KovaRoutes.backToDrive));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive]);
 
     // 장치 연결 opens from the kovapilot header: its back button returns there.
+    // Settings reopens on 콤마 설정 웹, the screen it was left from.
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('kovapilot'));
-    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [
@@ -361,7 +377,7 @@ void main() {
     expect(find.byTooltip('장치 연결'), findsNothing);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('kovapilot'));
+    await tester.tap(_summary('kovaweb'));
     await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
@@ -373,6 +389,21 @@ void main() {
     expect(find.byKey(const ValueKey('auto-connect-panel')), findsOneWidget);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+    await _systemBack(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    // kovalink_mockup_1217: the summary's 장치 연결 관리 and the bottom bar's
+    // 연결 open the same page.
+    for (final key in ['settings-open-connect', 'settings-nav-connect']) {
+      await tester.tap(find.byKey(ValueKey(key)));
+      await _settle(tester);
+      expect(stack.pages, [
+        KovaRoutes.drive,
+        KovaRoutes.settingsApp,
+        KovaRoutes.connect,
+      ], reason: key);
+      await _systemBack(tester);
+      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    }
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
 
@@ -391,7 +422,9 @@ void main() {
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('diagnostics-entry')));
+    // kovalink_mockup_1217: the summary's 진단 link and 더 많은 앱 설정's 진단
+    // row open the same page.
+    await tester.tap(_summary('diagnostics'));
     await _settle(tester);
     expect(stack.pages, [
       KovaRoutes.drive,
@@ -403,20 +436,33 @@ void main() {
 
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
-    expect(find.byKey(const ValueKey('settings-tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
+    await tester.tap(_summary('more'));
+    await _settle(tester);
+    await tester.ensureVisible(find.byKey(const ValueKey('diagnostics-entry')));
     await tester.tap(find.byKey(const ValueKey('diagnostics-entry')));
     await _settle(tester);
+    expect(stack.pages, [
+      KovaRoutes.drive,
+      KovaRoutes.settingsApp,
+      KovaRoutes.diagnostics,
+    ]);
     await tester.tap(find.byTooltip(KovaRoutes.backToSettings));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    expect(find.byKey(const ValueKey('diagnostics-entry')), findsOneWidget);
+    await _systemBack(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    expect(find.byKey(const ValueKey('settings-app-heading')), findsOneWidget);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
     await _done(tester);
   });
 
-  testWidgets('a dialog closes first; the next back closes the app', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217: 차량 모델 가져오기 is on 더 많은 앱 설정, so back walks
+  // the dialog, 더 많은 앱 설정, the summary, the drive screen, then the app.
+  testWidgets('a dialog closes first, then 더 많은 앱 설정 and the summary; '
+      'then back closes the app', (tester) async {
     final platform = _Platform(tester);
     final stack = await _pumpApp(
       tester,
@@ -429,6 +475,8 @@ void main() {
     expect(find.byTooltip('차량 모델 가져오기'), findsNothing);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
+    await tester.tap(_summary('more'));
+    await _settle(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('model-import')));
     await tester.tap(find.byKey(const ValueKey('model-import')));
     await _settle(tester);
@@ -439,7 +487,13 @@ void main() {
     expect(find.text('가져오지 못했어요'), findsNothing);
     expect(stack.popups, 0);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    expect(find.byKey(const ValueKey('model-import')), findsOneWidget);
     expect(platform.closed, isFalse);
+
+    await _systemBack(tester);
+    expect(find.byKey(const ValueKey('model-import')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-app-heading')), findsOneWidget);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
 
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
@@ -450,15 +504,17 @@ void main() {
     await _done(tester);
   });
 
-  testWidgets('a link straight to a settings tab still backs out to drive', (
-    tester,
-  ) async {
+  // kovalink_mockup_1217: through the summary, as from any settings detail.
+  testWidgets('a link straight to a settings tab backs out through the '
+      'summary to drive', (tester) async {
     tester.platformDispatcher.defaultRouteNameTestValue =
         KovaRoutes.settingsKovapilot;
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final stack = await _pumpApp(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
+    await _systemBack(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
     await _done(tester);
@@ -473,11 +529,11 @@ void main() {
     // its own back-to-home animation and closes the app.
     expect(await _backGesture(tester, 'startBackGesture'), isFalse);
 
+    // kovalink_mockup_1217: from the settings summary (a detail's back is
+    // the summary, see above).
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('kovapilot'));
-    await _settle(tester);
-    final page = _routeOf(tester, find.byKey(const ValueKey('settings-tabs')));
+    final page = _routeOf(tester, find.byKey(const ValueKey('settings-nav')));
     expect(await _backGesture(tester, 'startBackGesture'), isTrue);
     await _backGesture(tester, 'updateBackGestureProgress', 0.5);
     await tester.pump();
@@ -487,7 +543,7 @@ void main() {
     // Let go before committing: the page comes back.
     await _backGesture(tester, 'cancelBackGesture');
     await _settle(tester);
-    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     expect(page.animation!.value, 1);
 
     await _backGesture(tester, 'startBackGesture');
@@ -500,15 +556,28 @@ void main() {
     await _done(tester);
   });
 
+  // kovalink_mockup_1217: from the summary. A detail's way back is its back
+  // arrow (the swipe would skip the summary, so it is off there).
   testWidgets(
-    'iOS edge swipe goes back to the drive screen from any tab',
+    'iOS edge swipe goes back to the drive screen from the summary',
     (tester) async {
       final stack = await _pumpApp(tester);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
-      await tester.tap(_tab('kovapilot'));
+      await tester.tap(_summary('kovaweb'));
       await _settle(tester);
       expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+      final swipe = await tester.startGesture(const Offset(5, 300));
+      await swipe.moveBy(const Offset(40, 0));
+      await tester.pump();
+      await swipe.moveBy(const Offset(500, 0));
+      await tester.pump();
+      await swipe.up();
+      await _settle(tester);
+      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+      await tester.tap(find.byKey(const ValueKey('settings-back')));
+      await _settle(tester);
+      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
 
       final gesture = await tester.startGesture(const Offset(5, 300));
       await gesture.moveBy(const Offset(40, 0));

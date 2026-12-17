@@ -1,15 +1,20 @@
 // kovalink_unified_ui_1217 (janpoo 12/17 16:03 approved the checker's unified
-// settings concept): the 앱 tab reads 내 콤마 연결 → 콤마 설정 웹 열기 →
-// 화면과 로드뷰 → 추가 설정. Only order and look changed: every setting from
-// before is still there with its key and still changes the same value, and
-// the two new buttons only do what the kovapilot tab and 장치 연결 already
-// did. No network here.
+// settings concept) and kovalink_mockup_1217 (janpoo 12/17 21:46·21:50: the
+// approved 시안 01 was not reflected — 제대로 반영하고 실제 화면까지 확인하고
+// 적용해): the 앱 tab is the summary of 시안 01 — 앱 설정, 내 콤마 (연결 상태 ·
+// 장치 연결 관리), 콤마 설정 웹 열기, 화면과 로드뷰 (밝기 테마 · 속도 단위 · 화면
+// 꺼짐 방지), 더 많은 앱 설정 with 설치 안내 · 진단 · 앱 정보 — and the bottom bar
+// 연결 · 로드뷰 · 설정. 더 많은 앱 설정, 콤마 설정 웹 and 설치 안내 are detail
+// screens with a way back. Every setting from before is still there with its
+// key and still changes the same value; the new buttons only do what the
+// kovapilot tab, 장치 연결, 진단 and the version line already did. No network.
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_app.dart';
 import 'package:kovalink/src/features/settings/app_version_footer.dart';
+import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
@@ -19,6 +24,8 @@ import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
+import 'support/settings_nav.dart';
+
 // The controllers are disposed by _unmount once the screen is gone. A test
 // that fails early leaves them alive, so the next test's pump never meets a
 // disposed controller (no knock-on failures).
@@ -26,8 +33,10 @@ Future<(GatewayController, SettingsController)> _pump(
   WidgetTester tester, {
   ValueChanged<SettingsTab>? onTabSelected,
   VoidCallback? onOpenConnect,
+  VoidCallback? onOpenRoadView,
   Size size = const Size(900, 4200),
   double textScale = 1,
+  EdgeInsets padding = EdgeInsets.zero,
   CommaLink Function(SettingsController settings)? makeLink,
 }) async {
   tester.view.physicalSize = size;
@@ -40,19 +49,26 @@ Future<(GatewayController, SettingsController)> _pump(
     MaterialApp(
       theme: KovaLinkApp.theme(Brightness.light),
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          padding: padding,
+          viewPadding: padding,
+        ),
         child: child!,
       ),
+      // As the app's settings page (KovaLinkPages.settingsPage).
       home: Scaffold(
-        body: SettingsScreen(
-          controller: gateway,
-          settings: settings,
-          initialTab: SettingsTab.app,
-          onTabSelected: onTabSelected,
-          onOpenConnect: onOpenConnect,
-          link: link,
+        body: SafeArea(
+          bottom: false,
+          child: SettingsScreen(
+            controller: gateway,
+            settings: settings,
+            initialTab: SettingsTab.app,
+            onTabSelected: onTabSelected,
+            onOpenConnect: onOpenConnect,
+            onOpenRoadView: onOpenRoadView,
+            link: link,
+          ),
         ),
       ),
     ),
@@ -82,6 +98,39 @@ String? _lineText(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('settings-connection-comma')))
     .data;
 
+void _inOrder(WidgetTester tester, List<Finder> order) {
+  for (final finder in order) {
+    expect(finder, findsOneWidget, reason: '$finder');
+  }
+  for (var i = 1; i < order.length; i++) {
+    expect(
+      _top(tester, order[i]),
+      greaterThan(_top(tester, order[i - 1])),
+      reason: '${order[i - 1]} above ${order[i]}',
+    );
+  }
+}
+
+/// Every setting key the 앱 tab had before 12/17 21:50, and where it is now.
+const _summaryKeys = [
+  'setting-scene-theme',
+  'setting-unit',
+  'setting-keep-settings-screen-on',
+];
+const _moreKeys = [
+  'setting-auto-connect',
+  'setting-brightness',
+  'setting-lanes',
+  'setting-objects',
+  'setting-path',
+  'setting-navigation',
+  'setting-hud',
+  'setting-render-quality',
+  'setting-demo',
+  'setting-demo-route',
+  'diagnostics-entry',
+];
+
 /// A CommaLink holding [held] as its session, the way CommaLink keeps the
 /// last session after the connection ends. It opens nothing.
 class _HeldLink extends CommaLink {
@@ -95,34 +144,66 @@ class _HeldLink extends CommaLink {
 }
 
 void main() {
-  testWidgets('app tab order: connection, comma web, display, more', (
-    tester,
-  ) async {
+  testWidgets('the summary is 시안 01: 앱 설정, 내 콤마, 콤마 설정 웹 열기, '
+      '화면과 로드뷰, 더 많은 앱 설정, then the bottom bar', (tester) async {
     final (gateway, settings) = await _pump(tester, onOpenConnect: () {});
-    final order = [
+    _inOrder(tester, [
       find.byKey(const ValueKey('settings-app-heading')),
       find.byKey(const ValueKey('settings-connection-card')),
+      find.byKey(const ValueKey('settings-open-connect')),
       find.byKey(const ValueKey('settings-open-kovaweb')),
       find.text('화면과 로드뷰'),
       find.byKey(const ValueKey('setting-scene-theme')),
+      find.byKey(const ValueKey('setting-unit')),
+      find.byKey(const ValueKey('setting-keep-settings-screen-on')),
+      find.byKey(const ValueKey('settings-open-more')),
+      find.byKey(const ValueKey('settings-open-install')),
+      find.byKey(const ValueKey('settings-nav')),
+    ]);
+    for (final key in ['settings-open-diagnostics', 'settings-open-app-info']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    expect(find.byKey(const ValueKey('settings-tabs')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-detail-header')), findsNothing);
+    for (final key in _moreKeys) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
+    }
+    expect(find.byType(AppVersionFooter), findsNothing);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester, gateway, settings);
+  });
+
+  testWidgets('더 많은 앱 설정 holds the rest in the order the 앱 tab had', (
+    tester,
+  ) async {
+    final (gateway, settings) = await _pump(tester);
+    await openMoreSettings(tester);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-detail-title')))
+          .data,
+      '더 많은 앱 설정',
+    );
+    _inOrder(tester, [
+      find.byKey(const ValueKey('settings-detail-header')),
+      find.byKey(const ValueKey('setting-auto-connect')),
+      find.text('로드뷰 시점'),
+      find.byKey(const ValueKey('setting-brightness')),
       find.text('로드뷰 표시 항목'),
       find.byKey(const ValueKey('setting-lanes')),
-      find.text('추가 설정'),
+      find.byKey(const ValueKey('setting-hud')),
       find.text('정차 쇼룸'),
+      find.byKey(const ValueKey('setting-render-quality')),
       find.byKey(const ValueKey('setting-demo')),
+      find.byKey(const ValueKey('setting-demo-route')),
       find.byKey(const ValueKey('diagnostics-entry')),
       find.byType(AppVersionFooter),
-    ];
-    for (final finder in order) {
-      expect(finder, findsOneWidget, reason: '$finder');
+      find.byKey(const ValueKey('settings-nav')),
+    ]);
+    for (final key in _summaryKeys) {
+      expect(find.byKey(ValueKey(key)), findsNothing, reason: key);
     }
-    for (var i = 1; i < order.length; i++) {
-      expect(
-        _top(tester, order[i]),
-        greaterThan(_top(tester, order[i - 1])),
-        reason: '${order[i - 1]} above ${order[i]}',
-      );
-    }
+    expect(find.byKey(const ValueKey('settings-open-kovaweb')), findsNothing);
     expect(tester.takeException(), isNull);
     await _unmount(tester, gateway, settings);
   });
@@ -131,65 +212,210 @@ void main() {
     tester,
   ) async {
     final (gateway, settings) = await _pump(tester);
-    for (final key in [
-      'setting-auto-connect',
-      'setting-scene-theme',
-      'setting-unit',
-      'setting-brightness',
-      'setting-keep-settings-screen-on',
-      'setting-lanes',
-      'setting-objects',
-      'setting-path',
-      'setting-navigation',
-      'setting-hud',
-      'setting-render-quality',
-      'setting-demo',
-      'setting-demo-route',
-      'diagnostics-entry',
-    ]) {
+    for (final key in _summaryKeys) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+    }
+    Future<void> flips(
+      List<(String, bool Function(AppSettings))> toggles,
+    ) async {
+      for (final (key, read) in toggles) {
+        final before = read(settings.value);
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pump();
+        expect(read(settings.value), !before, reason: key);
+      }
+    }
+
+    await flips([
+      ('setting-keep-settings-screen-on', (s) => s.keepSettingsScreenOn),
+    ]);
+    await openMoreSettings(tester);
+    for (final key in _moreKeys) {
       expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
     }
     expect(find.byType(AppVersionFooter), findsOneWidget);
-    for (final (key, read) in <(String, bool Function(AppSettings))>[
+    await flips([
       ('setting-auto-connect', (s) => s.autoConnect),
-      ('setting-keep-settings-screen-on', (s) => s.keepSettingsScreenOn),
       ('setting-lanes', (s) => s.showLanes),
       ('setting-objects', (s) => s.showObjects),
       ('setting-path', (s) => s.showPath),
       ('setting-navigation', (s) => s.showNavigation),
       ('setting-hud', (s) => s.showHud),
       ('setting-demo', (s) => s.demoMode),
-    ]) {
-      final before = read(settings.value);
-      await tester.tap(find.byKey(ValueKey(key)));
-      await tester.pump();
-      expect(read(settings.value), !before, reason: key);
-    }
+    ]);
     expect(tester.takeException(), isNull);
     await _unmount(tester, gateway, settings);
   });
 
-  testWidgets('콤마 설정 웹 열기 is the kovapilot tab, as its tab button', (
-    tester,
-  ) async {
+  testWidgets('콤마 설정 웹 열기 asks the app for the kovapilot tab', (tester) async {
     final picked = <SettingsTab>[];
     final (gateway, settings) = await _pump(tester, onTabSelected: picked.add);
     await tester.tap(find.byKey(const ValueKey('settings-open-kovaweb')));
     await tester.pump();
     expect(picked, [SettingsTab.kovapilot]);
     expect(settings.value.lastSettingsTab, SettingsTab.kovapilot);
+    await tapSettingsKey(tester, 'settings-open-install');
+    expect(picked, [SettingsTab.kovapilot, SettingsTab.install]);
     await _unmount(tester, gateway, settings);
   });
 
-  testWidgets('콤마 설정 웹 열기 on its own switches to the kovaweb tab', (
-    tester,
-  ) async {
+  testWidgets('콤마 설정 웹 열기 on its own opens the kovaweb screen with a way '
+      'back', (tester) async {
     final (gateway, settings) = await _pump(tester);
     await tester.tap(find.byKey(const ValueKey('settings-open-kovaweb')));
     await tester.pump();
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
     expect(find.byKey(const ValueKey('kova-open-info')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-open-kovaweb')), findsNothing);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('settings-detail-title')))
+          .data,
+      '콤마 설정 웹',
+    );
+    expect(tester.takeException(), isNull);
+    await _unmount(tester, gateway, settings);
+  });
+
+  // kovalink_mockup_1217: back from a detail (시안 03 '‹') is the summary —
+  // the back arrow, the system back and the bottom bar's 설정 alike.
+  for (final way in ['back arrow', 'system back', 'bottom bar 설정']) {
+    testWidgets('every detail screen comes back to the summary: $way', (
+      tester,
+    ) async {
+      final (gateway, settings) = await _pump(tester);
+      for (final open in [
+        () => openMoreSettings(tester),
+        () => openSettingsTab(tester, SettingsTab.kovapilot),
+        () => openSettingsTab(tester, SettingsTab.install),
+      ]) {
+        await open();
+        expect(
+          find.byKey(const ValueKey('settings-detail-header')),
+          findsOneWidget,
+        );
+        switch (way) {
+          case 'back arrow':
+            await tester.tap(find.byKey(const ValueKey('settings-back')));
+          case 'system back':
+            await tester.binding.handlePopRoute();
+          default:
+            await tester.tap(
+              find.byKey(const ValueKey('settings-nav-settings')),
+            );
+        }
+        await tester.pump();
+        expect(
+          find.byKey(const PageStorageKey('settings-scroll-app')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('settings-detail-header')),
+          findsNothing,
+        );
+        expect(settings.value.lastSettingsTab, SettingsTab.app);
+      }
+      expect(tester.takeException(), isNull);
+      await _unmount(tester, gateway, settings);
+    });
+  }
+
+  testWidgets('bottom bar: 연결 opens 장치 연결, 로드뷰 the drive screen, 설정 is '
+      'this summary; one node each with its state, 48 px', (tester) async {
+    final semantics = tester.ensureSemantics();
+    var connect = 0, road = 0;
+    final (gateway, settings) = await _pump(
+      tester,
+      size: const Size(320, 640),
+      textScale: 3,
+      onOpenConnect: () => connect++,
+      onOpenRoadView: () => road++,
+    );
+    for (final (key, label) in [
+      ('connect', '연결'),
+      ('road-view', '로드뷰'),
+      ('settings', '설정'),
+    ]) {
+      final finder = find.byKey(ValueKey('settings-nav-$key'));
+      expect(finder.hitTestable(), findsOneWidget, reason: key);
+      final size = tester.getSize(finder);
+      expect(size.height, greaterThanOrEqualTo(48), reason: key);
+      expect(size.width, greaterThanOrEqualTo(48), reason: key);
+      expect(
+        tester.getSemantics(finder),
+        isSemantics(
+          label: label,
+          isButton: true,
+          isSelected: key == 'settings',
+          hasTapAction: true,
+        ),
+        reason: key,
+      );
+    }
+    await tester.tap(find.byKey(const ValueKey('settings-nav-connect')));
+    await tester.tap(find.byKey(const ValueKey('settings-nav-road-view')));
+    await tester.pump();
+    expect((connect, road), (1, 1));
+    await openMoreSettings(tester);
+    await tester.tap(find.byKey(const ValueKey('settings-nav-settings')));
+    await tester.pump();
+    expect(
+      find.byKey(const PageStorageKey('settings-scroll-app')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('settings-detail-header')), findsNothing);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await _unmount(tester, gateway, settings);
+  });
+
+  testWidgets('without 장치 연결 the bottom bar 연결 is off, not a dead button', (
+    tester,
+  ) async {
+    final (gateway, settings) = await _pump(tester);
+    final button = tester.widget<TextButton>(
+      find.byKey(const ValueKey('settings-nav-connect')),
+    );
+    expect(button.onPressed, isNull);
+    await _unmount(tester, gateway, settings);
+  });
+
+  testWidgets('the bottom bar stays above the home indicator', (tester) async {
+    const padding = EdgeInsets.only(top: 47, bottom: 34);
+    final (gateway, settings) = await _pump(
+      tester,
+      size: const Size(393, 852),
+      padding: padding,
+      onOpenConnect: () {},
+    );
+    for (final key in ['connect', 'road-view', 'settings']) {
+      expect(
+        tester.getRect(find.byKey(ValueKey('settings-nav-$key'))).bottom,
+        lessThanOrEqualTo(852 - padding.bottom),
+        reason: key,
+      );
+    }
+    await _unmount(tester, gateway, settings);
+  });
+
+  testWidgets('앱 정보 shows the version; 진단 opens the 진단 page', (tester) async {
+    final (gateway, settings) = await _pump(tester);
+    await tapSettingsKey(tester, 'settings-open-app-info');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('settings-app-info')),
+        matching: find.byType(AppVersionFooter),
+      ),
+      findsOneWidget,
+    );
+    Navigator.of(
+      tester.element(find.byKey(const ValueKey('settings-app-info'))),
+    ).pop();
+    await tester.pumpAndSettle();
+    await tapSettingsKey(tester, 'settings-open-diagnostics');
+    await tester.pumpAndSettle();
+    expect(find.byType(RendererDiagnosticsPage), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _unmount(tester, gateway, settings);
   });
@@ -237,7 +463,7 @@ void main() {
   });
 
   for (final scale in [2.0, 3.0]) {
-    testWidgets('the whole app tab fits a 320 px phone at text x$scale', (
+    testWidgets('every settings screen fits a 320 px phone at text x$scale', (
       tester,
     ) async {
       final (gateway, settings) = await _pump(
@@ -247,12 +473,22 @@ void main() {
         textScale: scale,
       );
       expect(tester.takeException(), isNull);
-      for (var page = 0; page < 40; page++) {
-        await tester.drag(find.byType(ListView), const Offset(0, -400));
-        await tester.pump();
-        expect(tester.takeException(), isNull, reason: 'page $page');
+      for (final open in [
+        () => settingsHome(tester),
+        () => openMoreSettings(tester),
+        () => openSettingsTab(tester, SettingsTab.kovapilot),
+        () => openSettingsTab(tester, SettingsTab.install),
+      ]) {
+        await open();
+        expect(tester.takeException(), isNull);
+        for (var page = 0; page < 40; page++) {
+          await tester.drag(find.byType(ListView).first, const Offset(0, -400));
+          await tester.pump();
+          expect(tester.takeException(), isNull, reason: 'page $page');
+        }
+        // Let the list come to rest before the next screen's button.
+        await tester.pumpAndSettle();
       }
-      expect(find.byType(AppVersionFooter), findsOneWidget);
       await _unmount(tester, gateway, settings);
     });
   }
@@ -437,8 +673,15 @@ void main() {
 
   // kovalink_unified_ui_1217 review: 320 px with larger text. A choice keeps
   // its value on the right only while label and value fit on one line, the
-  // brightness slider still moves, and nothing overflows.
-  for (final (scale, oneLine) in [(1.0, true), (1.5, false), (2.0, false)]) {
+  // brightness slider (now on 더 많은 앱 설정) still moves, nothing overflows.
+  // kovalink_mockup_1217: 시안 01's shorter 밝기 테마 (was 로드뷰 밝기 테마)
+  // still fits at 1.5x with 밝게; 속도 단위 with km/h does not (test font:
+  // every glyph one em).
+  for (final (scale, oneLine) in [
+    (1.0, {'setting-scene-theme': true, 'setting-unit': true}),
+    (1.5, {'setting-scene-theme': true, 'setting-unit': false}),
+    (2.0, {'setting-scene-theme': false, 'setting-unit': false}),
+  ]) {
     testWidgets('320 px text x$scale: choices and the brightness slider', (
       tester,
     ) async {
@@ -453,8 +696,9 @@ void main() {
         final tile = tester.widget<ListTile>(
           find.descendant(of: choice, matching: find.byType(ListTile)),
         );
-        expect(tile.trailing is Icon, !oneLine, reason: key);
+        expect(tile.trailing is Icon, !oneLine[key]!, reason: key);
       }
+      await openMoreSettings(tester);
       final slider = find.byKey(const ValueKey('setting-brightness'));
       await tester.scrollUntilVisible(slider, 120, scrollable: _list);
       // Let the list stop: a moving list keeps the pointer from the slider.
@@ -467,43 +711,4 @@ void main() {
       await _unmount(tester, gateway, settings);
     });
   }
-
-  testWidgets('tabs: buttons with the selected state, 48 px, all reachable', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    final (gateway, settings) = await _pump(
-      tester,
-      size: const Size(320, 640),
-      textScale: 3,
-    );
-    for (final (tab, label) in [
-      ('app', '앱'),
-      ('kovapilot', 'kovapilot'),
-      ('install', '설치 안내'),
-    ]) {
-      final finder = find.byKey(ValueKey('settings-tab-$tab'));
-      await tester.ensureVisible(finder);
-      await tester.pump();
-      final size = tester.getSize(finder);
-      expect(size.height, greaterThanOrEqualTo(48), reason: tab);
-      expect(size.width, greaterThanOrEqualTo(48), reason: tab);
-      expect(
-        tester.getSemantics(finder),
-        isSemantics(
-          label: label,
-          isButton: true,
-          isSelected: tab == 'app',
-          hasTapAction: true,
-        ),
-        reason: tab,
-      );
-    }
-    await tester.tap(find.byKey(const ValueKey('settings-tab-install')));
-    await tester.pump();
-    expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    semantics.dispose();
-    await _unmount(tester, gateway, settings);
-  });
 }

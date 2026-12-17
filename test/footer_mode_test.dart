@@ -156,7 +156,8 @@ void footerModeTests({bool capture = false}) {
         await t.tap(gear);
         await t.pumpAndSettle();
         expect(t.takeException(), isNull, reason: "settings route");
-        final tabs = find.byKey(const ValueKey('settings-tabs'));
+        // kovalink_mockup_1217: the settings screen's bottom bar (no tab bar).
+        final tabs = find.byKey(const ValueKey('settings-nav'));
         expect(
           ModalRoute.of(t.element(tabs))!.settings.name,
           KovaRoutes.settingsApp,

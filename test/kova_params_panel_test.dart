@@ -10,6 +10,7 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
 import 'support/fake_kova_gateway.dart';
+import 'support/settings_nav.dart';
 
 KovaParamsController _controller(FakeKovaGateway gateway) =>
     KovaParamsController(
@@ -578,22 +579,31 @@ void main() {
       );
     }
 
-    testWidgets('app, kovapilot and install are the only settings tabs', (
+    // kovalink_mockup_1217 (승인 시안 01): no tab bar. The summary opens 콤마
+    // 설정 웹, 설치 안내 and 더 많은 앱 설정, and the bottom bar is 연결 · 로드뷰 ·
+    // 설정; still no 연결 상태 tab or session card anywhere.
+    testWidgets('the summary opens only kovapilot, install and more settings', (
       tester,
     ) async {
       final settings = SettingsController(store: MemorySettingsStore());
       await pumpScreen(tester, settings);
-      expect(find.text('로드뷰 시점'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-tabs')), findsNothing);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
-
-      final tabs = find.byKey(const ValueKey('settings-tabs'));
+      for (final key in [
+        'settings-open-kovaweb',
+        'settings-open-install',
+        'settings-open-more',
+      ]) {
+        expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
+      }
+      final nav = find.byKey(const ValueKey('settings-nav'));
       expect(
-        find.descendant(of: tabs, matching: find.byType(TextButton)),
+        find.descendant(of: nav, matching: find.byType(TextButton)),
         findsNWidgets(3),
       );
-      for (final label in ['앱', 'kovapilot', '설치 안내']) {
+      for (final label in ['연결', '로드뷰', '설정']) {
         expect(
-          find.descendant(of: tabs, matching: find.text(label)),
+          find.descendant(of: nav, matching: find.text(label)),
           findsOneWidget,
         );
       }
@@ -604,8 +614,12 @@ void main() {
         findsNothing,
       );
 
-      await tester.tap(find.text('kovapilot'));
-      await tester.pump();
+      await openMoreSettings(tester);
+      expect(find.text('로드뷰 시점'), findsOneWidget);
+      expect(find.text('연결 상태'), findsNothing);
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
+
+      await openSettingsTab(tester, SettingsTab.kovapilot);
       expect(
         find.byKey(const ValueKey('kova-settings-header')),
         findsOneWidget,
@@ -620,8 +634,7 @@ void main() {
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
       expect(find.text('로드뷰 시점'), findsNothing);
 
-      await tester.tap(find.text('설치 안내'));
-      await tester.pump();
+      await openSettingsTab(tester, SettingsTab.install);
       expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
       expect(find.byKey(const ValueKey('kova-settings-header')), findsNothing);
       expect(find.text('로드뷰 시점'), findsNothing);

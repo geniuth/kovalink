@@ -14,6 +14,7 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
 import 'support/fake_auto_connect.dart';
+import 'support/settings_nav.dart';
 
 void main() {
   group('addresses', () {
@@ -150,8 +151,14 @@ void main() {
         );
         expect(find.text('주소는 앱 탭에서 바꿀 수 있어요.'), findsNothing);
 
-        await tester.tap(find.text('kovapilot'));
-        await tester.pump();
+        // kovalink_mockup_1217: 더 많은 앱 설정 is a settings screen too.
+        await openMoreSettings(tester);
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(EditableText), findsNothing);
+        expect(find.text('연결 주소'), findsNothing);
+        expect(find.byKey(const ValueKey('session-card')), findsNothing);
+
+        await openSettingsTab(tester, SettingsTab.kovapilot);
         expect(find.byType(TextField), findsNothing);
         expect(find.byKey(const ValueKey('kova-edit-address')), findsNothing);
         expect(find.byTooltip('주소 바꾸기'), findsNothing);
@@ -165,8 +172,7 @@ void main() {
         expect(find.text('ws://192.168.0.40:8082/v1/telemetry'), findsNothing);
         expect(find.text('http://192.168.0.40:8082/v1/stream'), findsNothing);
 
-        await tester.tap(find.text('설치 안내'));
-        await tester.pump();
+        await openSettingsTab(tester, SettingsTab.install);
         expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
         expect(find.byType(TextField), findsNothing);
         // The selectable installer URL is read-only, not an address input.

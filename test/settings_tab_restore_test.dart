@@ -7,10 +7,14 @@ import "package:kovalink/src/features/settings/settings_screen.dart";
 import "package:kovalink/src/services/gateway_controller.dart";
 import "package:kovalink/src/settings/app_settings.dart";
 
+import "support/settings_nav.dart";
+
 void main() {
-  testWidgets("home reopens last tab after replacement and back", (
-    tester,
-  ) async {
+  // kovalink_mockup_1217 (승인 시안 01): 콤마 설정 웹 and 설치 안내 replace the
+  // summary. Back from them is the summary (now the last tab); leaving
+  // settings from one by the bottom bar's 로드뷰 keeps it for next time.
+  testWidgets("home reopens the last settings screen; back from a detail is "
+      "the summary", (tester) async {
     final gateway = GatewayController();
     final store = MemorySettingsStore();
     final settings = SettingsController(store: store);
@@ -23,23 +27,16 @@ void main() {
     );
     await tester.tap(find.byTooltip("설정"));
     await tester.pumpAndSettle();
-    for (final (tab, label) in [
-      (SettingsTab.kovapilot, "kovapilot"),
-      (SettingsTab.install, "설치 안내"),
-      (SettingsTab.app, "앱"),
-    ]) {
-      await tester.ensureVisible(find.widgetWithText(TextButton, label));
-      await tester.tap(find.widgetWithText(TextButton, label));
+    String? route() => ModalRoute.of(
+      tester.element(find.byType(SettingsScreen)),
+    )?.settings.name;
+    for (final tab in [SettingsTab.kovapilot, SettingsTab.install]) {
+      await openSettingsTab(tester, tab);
       await tester.pumpAndSettle();
       expect(settings.value.lastSettingsTab, tab);
       expect(store.data?["lastSettingsTab"], tab.name);
-      expect(
-        ModalRoute.of(
-          tester.element(find.byType(SettingsScreen)),
-        )?.settings.name,
-        KovaLinkPages.settingsRoute(tab),
-      );
-      await tester.binding.handlePopRoute();
+      expect(route(), KovaLinkPages.settingsRoute(tab));
+      await tester.tap(find.byKey(const ValueKey("settings-nav-road-view")));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsNothing);
       await tester.tap(find.byTooltip("설정"));
@@ -48,13 +45,27 @@ void main() {
         find.byKey(PageStorageKey("settings-scroll-${tab.name}")),
         findsOneWidget,
       );
+      expect(route(), KovaLinkPages.settingsRoute(tab));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(
-        ModalRoute.of(
-          tester.element(find.byType(SettingsScreen)),
-        )?.settings.name,
-        KovaLinkPages.settingsRoute(tab),
+        find.byKey(const PageStorageKey("settings-scroll-app")),
+        findsOneWidget,
       );
+      expect(route(), KovaRoutes.settingsApp);
+      expect(settings.value.lastSettingsTab, SettingsTab.app);
+      expect(store.data?["lastSettingsTab"], SettingsTab.app.name);
     }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsNothing);
+    await tester.tap(find.byTooltip("설정"));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const PageStorageKey("settings-scroll-app")),
+      findsOneWidget,
+    );
+    expect(route(), KovaRoutes.settingsApp);
     await tester.pumpWidget(const SizedBox());
   });
 
