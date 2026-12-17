@@ -46,9 +46,10 @@ class _StandIn extends StatelessWidget {
   );
 }
 
-/// A system bar's area, marked; it takes no touches.
+/// A system bar's area, marked; it takes no touches. Material gives its label
+/// the app's text style (Korean font), as under the pages.
 Widget _band(String label) => IgnorePointer(
-  child: ColoredBox(
+  child: Material(
     color: const Color(0xB3000000),
     child: Center(
       child: Text(
