@@ -4,11 +4,16 @@
 // before is still there with its key and still changes the same value, and
 // the two new buttons only do what the kovapilot tab and 장치 연결 already
 // did. No network here.
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_app.dart';
 import 'package:kovalink/src/features/settings/app_version_footer.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
+import 'package:kovalink/src/network/comma_registry.dart';
+import 'package:kovalink/src/network/gateway_pin.dart';
+import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
@@ -21,12 +26,14 @@ Future<(GatewayController, SettingsController)> _pump(
   VoidCallback? onOpenConnect,
   Size size = const Size(900, 4200),
   double textScale = 1,
+  CommaLink Function(SettingsController settings)? makeLink,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final gateway = GatewayController();
   final settings = SettingsController(store: MemorySettingsStore());
+  final link = makeLink?.call(settings);
   await tester.pumpWidget(
     MaterialApp(
       theme: KovaLinkApp.theme(Brightness.light),
@@ -43,6 +50,7 @@ Future<(GatewayController, SettingsController)> _pump(
           initialTab: SettingsTab.app,
           onTabSelected: onTabSelected,
           onOpenConnect: onOpenConnect,
+          link: link,
         ),
       ),
     ),
@@ -62,6 +70,15 @@ Future<void> _unmount(
 }
 
 double _top(WidgetTester tester, Finder finder) => tester.getTopLeft(finder).dy;
+
+final _list = find.descendant(
+  of: find.byType(ListView),
+  matching: find.byType(Scrollable),
+);
+
+String? _lineText(WidgetTester tester) => tester
+    .widget<Text>(find.byKey(const ValueKey('settings-connection-comma')))
+    .data;
 
 void main() {
   testWidgets('app tab order: connection, comma web, display, more', (
@@ -225,4 +242,157 @@ void main() {
       await _unmount(tester, gateway, settings);
     });
   }
+
+  // kovalink_unified_ui_1217 review (checker 17:13): CommaLink.registered is
+  // null both with nothing saved and while another comma is live; the card
+  // reads the saved list, so a saved comma is never shown as "none".
+  group('내 콤마 line', () {
+    final a = RegisteredComma(
+      pin: GatewayPin.ofSpki(utf8.encode('comma a')),
+      host: '192.168.0.5',
+    );
+    final b = RegisteredComma(
+      pin: GatewayPin.ofSpki(utf8.encode('comma b')),
+      host: '192.168.0.6',
+    );
+    final stranger = GatewayPin.ofSpki(utf8.encode('comma c'));
+
+    test('nothing saved, with or without a live session', () {
+      expect(connectionCommaLine(const []), '등록한 콤마가 아직 없어요.');
+      expect(
+        connectionCommaLine(const [], live: true, livePin: stranger),
+        '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.',
+      );
+    });
+
+    test('saved: the preferred comma, live or not', () {
+      expect(connectionCommaLine([a]), '등록한 콤마 · 192.168.0.5');
+      expect(
+        connectionCommaLine([a], live: true, livePin: a.pin),
+        '등록한 콤마 · 192.168.0.5',
+      );
+      expect(connectionCommaLine([a, b]), '등록한 콤마 · 192.168.0.5 외 1대');
+    });
+
+    test('saved, another comma live (CommaLink.registered is null then)', () {
+      expect(
+        connectionCommaLine([a, b], live: true, livePin: b.pin),
+        '등록한 콤마 · 192.168.0.5 외 1대 · 지금 연결은 등록한 다른 콤마',
+      );
+      expect(
+        connectionCommaLine([a], live: true, livePin: stranger),
+        '등록한 콤마 · 192.168.0.5 · 지금 연결은 등록 안 된 콤마',
+      );
+      expect(
+        connectionCommaLine([a], live: true),
+        '등록한 콤마 · 192.168.0.5 · 지금 연결은 등록 안 된 콤마',
+      );
+    });
+
+    testWidgets('no CommaLink: a saved comma still shows', (tester) async {
+      final (gateway, settings) = await _pump(tester);
+      expect(_lineText(tester), '등록한 콤마가 아직 없어요.');
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith(registeredComma: a)),
+      );
+      await tester.pump();
+      expect(_lineText(tester), '등록한 콤마 · 192.168.0.5');
+      await _unmount(tester, gateway, settings);
+    });
+
+    testWidgets('CommaLink without a session: the saved comma, not none', (
+      tester,
+    ) async {
+      CommaLink? link;
+      final (gateway, settings) = await _pump(
+        tester,
+        makeLink: (s) =>
+            link = CommaLink(settings: s, tokens: MemoryCommaTokenStore()),
+      );
+      expect(_lineText(tester), '등록한 콤마가 아직 없어요.');
+      await tester.runAsync(
+        () => settings.update(
+          (s) => s.copyWith(registeredComma: a, otherCommas: [b]),
+        ),
+      );
+      await tester.pump();
+      expect(link!.session, isNull);
+      expect(link!.registered?.pin, a.pin);
+      expect(_lineText(tester), '등록한 콤마 · 192.168.0.5 외 1대');
+      await _unmount(tester, gateway, settings);
+      link!.dispose();
+    });
+  });
+
+  // kovalink_unified_ui_1217 review: 320 px with larger text. A choice keeps
+  // its value on the right only while label and value fit on one line, the
+  // brightness slider still moves, and nothing overflows.
+  for (final (scale, oneLine) in [(1.0, true), (1.5, false), (2.0, false)]) {
+    testWidgets('320 px text x$scale: choices and the brightness slider', (
+      tester,
+    ) async {
+      final (gateway, settings) = await _pump(
+        tester,
+        size: const Size(320, 640),
+        textScale: scale,
+      );
+      for (final key in ['setting-scene-theme', 'setting-unit']) {
+        final choice = find.byKey(ValueKey(key));
+        await tester.scrollUntilVisible(choice, 120, scrollable: _list);
+        final tile = tester.widget<ListTile>(
+          find.descendant(of: choice, matching: find.byType(ListTile)),
+        );
+        expect(tile.trailing is Icon, !oneLine, reason: key);
+      }
+      final slider = find.byKey(const ValueKey('setting-brightness'));
+      await tester.scrollUntilVisible(slider, 120, scrollable: _list);
+      // Let the list stop: a moving list keeps the pointer from the slider.
+      await tester.pumpAndSettle();
+      final before = settings.value.brightness;
+      await tester.drag(slider, const Offset(-120, 0));
+      await tester.pump();
+      expect(settings.value.brightness, lessThan(before));
+      expect(tester.takeException(), isNull);
+      await _unmount(tester, gateway, settings);
+    });
+  }
+
+  testWidgets('tabs: buttons with the selected state, 48 px, all reachable', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final (gateway, settings) = await _pump(
+      tester,
+      size: const Size(320, 640),
+      textScale: 3,
+    );
+    for (final (tab, label) in [
+      ('app', '앱'),
+      ('kovapilot', 'kovapilot'),
+      ('install', '설치 안내'),
+    ]) {
+      final finder = find.byKey(ValueKey('settings-tab-$tab'));
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      final size = tester.getSize(finder);
+      expect(size.height, greaterThanOrEqualTo(48), reason: tab);
+      expect(size.width, greaterThanOrEqualTo(48), reason: tab);
+      expect(
+        tester.getSemantics(finder),
+        isSemantics(
+          label: label,
+          isButton: true,
+          isSelected: tab == 'app',
+          hasTapAction: true,
+        ),
+        reason: tab,
+      );
+    }
+    await tester.tap(find.byKey(const ValueKey('settings-tab-install')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+    await _unmount(tester, gateway, settings);
+  });
 }

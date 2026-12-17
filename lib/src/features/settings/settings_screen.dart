@@ -19,6 +19,8 @@ import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/models/display_units.dart';
+import 'package:kovalink/src/network/comma_registry.dart';
+import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -413,39 +415,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(
                   key: _tabAnchors[tab],
                   width: itemWidth,
-                  child: Semantics(
-                    selected: _tab == tab,
-                    child: TextButton(
-                      key: ValueKey('settings-tab-${tab.name}'),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        backgroundColor: _tab == tab
-                            ? KovaTheme.accentTint
-                            : Colors.transparent,
-                        foregroundColor: _tab == tab
-                            ? KovaTheme.accentText
-                            : colors.onSurfaceVariant,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            KovaTheme.panelRadius,
+                  // kovalink_unified_ui_1217 review: one node per tab, so a
+                  // screen reader says the open tab is selected (the
+                  // button's own node did not carry it before).
+                  child: MergeSemantics(
+                    child: Semantics(
+                      selected: _tab == tab,
+                      child: TextButton(
+                        key: ValueKey('settings-tab-${tab.name}'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          backgroundColor: _tab == tab
+                              ? KovaTheme.accentTint
+                              : Colors.transparent,
+                          foregroundColor: _tab == tab
+                              ? KovaTheme.accentText
+                              : colors.onSurfaceVariant,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              KovaTheme.panelRadius,
+                            ),
+                          ),
+                          textStyle: style.copyWith(
+                            fontWeight: _tab == tab
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                           ),
                         ),
-                        textStyle: style.copyWith(
-                          fontWeight: _tab == tab
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                        onPressed: () => _select(tab),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                      onPressed: () => _select(tab),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        softWrap: false,
-                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
@@ -585,6 +592,28 @@ class _SectionNote extends StatelessWidget {
   );
 }
 
+/// kovalink_unified_ui_1217 review (checker 17:13): the 내 콤마 card's line.
+/// [saved] is what this phone stores, preferred first. CommaLink.registered
+/// is null both with nothing saved and while a live session is with another
+/// comma, so the card tells those apart from the saved list and the live
+/// session's pin. Without a CommaLink the saved list alone is shown.
+@visibleForTesting
+String connectionCommaLine(
+  List<RegisteredComma> saved, {
+  bool live = false,
+  GatewayPin? livePin,
+}) {
+  if (saved.isEmpty) {
+    return live ? '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.' : '등록한 콤마가 아직 없어요.';
+  }
+  final more = saved.length > 1 ? ' 외 ${saved.length - 1}대' : '';
+  final head = '등록한 콤마 · ${saved.first.endpoints.displayName}$more';
+  if (!live || saved.first.pin == livePin) return head;
+  return saved.any((comma) => comma.pin == livePin)
+      ? '$head · 지금 연결은 등록한 다른 콤마'
+      : '$head · 지금 연결은 등록 안 된 콤마';
+}
+
 /// kovalink_unified_ui_1217: 연결 상태 first. It reads what the app
 /// already holds (the telemetry connection and the registered comma) and
 /// sends nothing. 장치 연결 관리 is the existing 장치 연결 page and
@@ -606,10 +635,15 @@ class _ConnectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final link = this.link;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller.status, ?link]),
+      listenable: Listenable.merge([controller.status, settings, ?link]),
       builder: (context, _) {
         final text = Theme.of(context).textTheme;
-        final comma = link?.registered;
+        final live = link?.session;
+        final line = connectionCommaLine(
+          settings.value.registeredCommas,
+          live: live != null,
+          livePin: live?.credentials?.pin ?? live?.localNetworkPin,
+        );
         final open = onOpenConnect;
         return Padding(
           padding: const EdgeInsets.only(top: 16),
@@ -643,9 +677,7 @@ class _ConnectionCard extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                comma == null
-                                    ? '등록한 콤마가 아직 없어요.'
-                                    : '등록한 콤마 · ${comma.endpoints.displayName}',
+                                line,
                                 key: const ValueKey(
                                   'settings-connection-comma',
                                 ),
@@ -859,47 +891,86 @@ class _Choice<T> extends StatelessWidget {
       fontSize: 15,
       fontWeight: FontWeight.w700,
     );
-    // Large text: the value goes under the label (as before 12/17) so the
-    // label keeps the row's width; otherwise it sits on the right.
-    if (MediaQuery.textScalerOf(context).scale(10) > 15) {
-      return ListTile(
-        title: Text(label),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(current, style: valueStyle),
-            if (description != null) Text(description),
-          ],
-        ),
-        trailing: const Icon(
-          Icons.chevron_right_rounded,
-          color: KovaTheme.accentText,
-        ),
-        onTap: () => _choose(context),
-      );
-    }
-    return ListTile(
-      title: Text(label),
-      subtitle: description == null ? null : Text(description),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 140),
-            child: Text(
-              current,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: valueStyle,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // kovalink_unified_ui_1217 review: the value sits on the right only
+        // when the label and the value fit on one line at the user's text
+        // size (measured); otherwise it goes under the label, as before
+        // 12/17, so the label keeps the row's width (320 px, large text).
+        if (!_fitsOneLine(
+          context,
+          constraints.maxWidth,
+          label,
+          current,
+          valueStyle,
+        )) {
+          return ListTile(
+            title: Text(label),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(current, style: valueStyle),
+                if (description != null) Text(description),
+              ],
             ),
+            trailing: const Icon(
+              Icons.chevron_right_rounded,
+              color: KovaTheme.accentText,
+            ),
+            onTap: () => _choose(context),
+          );
+        }
+        return ListTile(
+          title: Text(label),
+          subtitle: description == null ? null : Text(description),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                current,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: valueStyle,
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: KovaTheme.accentText,
+              ),
+            ],
           ),
-          const Icon(Icons.chevron_right_rounded, color: KovaTheme.accentText),
-        ],
-      ),
-      onTap: () => _choose(context),
+          onTap: () => _choose(context),
+        );
+      },
     );
   }
+}
+
+/// [label] and [value] on one ListTile line of [width] at the current text
+/// size: tile padding 20 + 20, title gap 16, chevron 24.
+bool _fitsOneLine(
+  BuildContext context,
+  double width,
+  String label,
+  String value,
+  TextStyle valueStyle,
+) {
+  final scaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  double measure(String text, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final result = painter.width;
+    painter.dispose();
+    return result;
+  }
+
+  final labelStyle = Theme.of(context).textTheme.bodyLarge;
+  return measure(label, labelStyle) + measure(value, valueStyle) + 80 <= width;
 }
 
 class _DisplaySection extends StatelessWidget {
