@@ -8,6 +8,7 @@ import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
+import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -37,6 +38,7 @@ class KovaLinkHome extends StatefulWidget {
     this.vehicleSupport,
     this.autoConnect,
     this.link,
+    this.kovawebCookies,
     super.key,
   });
 
@@ -55,6 +57,9 @@ class KovaLinkHome extends StatefulWidget {
 
   /// Registered comma and its session (connect screen).
   final CommaLink? link;
+
+  /// Whose kovaweb cookies the settings > kovapilot web view keeps.
+  final KovawebCookieKeeper? kovawebCookies;
 
   /// Capture/test hooks forwarded to [RoadViewScreen].
   final GpuSurfaceBuilder? gpuSurfaceBuilder;
@@ -102,6 +107,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
     kovaParams: widget.kovaParams,
     autoConnect: widget.autoConnect,
     link: widget.link,
+    kovawebCookies: widget.kovawebCookies,
   );
 
   @override

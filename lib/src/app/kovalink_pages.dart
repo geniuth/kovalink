@@ -6,6 +6,7 @@ import 'package:kovalink/src/features/connect/connect_screen.dart';
 import 'package:kovalink/src/features/kovapilot_git/kovapilot_version_screen.dart';
 import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
+import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -31,6 +32,7 @@ class KovaLinkPages {
     this.kovaParams,
     this.autoConnect,
     this.link,
+    this.kovawebCookies,
     this.drive,
   });
 
@@ -45,6 +47,9 @@ class KovaLinkPages {
 
   /// Registered comma and its session (connect screen, registration).
   final CommaLink? link;
+
+  /// Whose kovaweb cookies the settings > kovapilot web view keeps.
+  final KovawebCookieKeeper? kovawebCookies;
 
   /// The drive screen for [KovaRoutes.drive]; only the app sets it.
   final WidgetBuilder? drive;
@@ -120,6 +125,9 @@ class KovaLinkPages {
             modelPicker: modelPicker,
             kovaParams: kovaParams,
             initialTab: tab,
+            link: link,
+            autoConnect: autoConnect,
+            kovawebCookies: kovawebCookies,
             onOpenConnect: () =>
                 KovaRoutes.open(context, connectPage(fromSettings: true)),
             // Tabs replace each other: back from any tab is the drive screen.

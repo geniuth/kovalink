@@ -51,6 +51,7 @@ class AppSettings {
     this.autoConnect = true,
     this.lastDeviceEndpoint,
     this.registeredComma,
+    this.kovawebCookiePin,
     List<RegisteredComma> otherCommas = const [],
     Set<String> favoriteSettingKeys = const {},
     // Keep the public argument name while exposing only an unmodifiable view.
@@ -123,6 +124,12 @@ class AppSettings {
   final RegisteredComma? registeredComma;
   final List<RegisteredComma> _otherCommas;
 
+  /// kovalink_webtab_1217: the pin (64 hex digits) of the comma whose
+  /// kovaweb login cookies the in-app web view keeps; null when nobody's are
+  /// known. Another comma's kovaweb opens only after that store was cleared.
+  /// Not secret (a certificate fingerprint), never sent anywhere.
+  final String? kovawebCookiePin;
+
   /// Preferred registration first. Addresses are hints, never identities.
   List<RegisteredComma> get registeredCommas => List.unmodifiable([
     ?registeredComma,
@@ -176,6 +183,8 @@ class AppSettings {
     bool clearRegisteredComma = false,
     List<RegisteredComma>? otherCommas,
     Set<String>? favoriteSettingKeys,
+    String? kovawebCookiePin,
+    bool clearKovawebCookiePin = false,
   }) => AppSettings(
     favoriteSettingKeys: Set.unmodifiable(
       favoriteSettingKeys ?? this.favoriteSettingKeys,
@@ -213,6 +222,9 @@ class AppSettings {
     registeredComma: clearRegisteredComma
         ? null
         : registeredComma ?? this.registeredComma,
+    kovawebCookiePin: clearKovawebCookiePin
+        ? null
+        : kovawebCookiePin ?? this.kovawebCookiePin,
   );
 
   Map<String, dynamic> toJson() => {
@@ -245,6 +257,7 @@ class AppSettings {
       'registeredCommas': [
         for (final comma in registeredCommas) comma.toJson(),
       ],
+    'kovawebCookiePin': ?kovawebCookiePin,
   };
 
   /// Tolerant parser: each unknown or invalid field falls back to its
@@ -268,6 +281,7 @@ class AppSettings {
     final modelId = json['vehicleModelId'];
     final lastDevice = json['lastDeviceEndpoint'];
     final favorites = json['favoriteSettingKeys'];
+    final cookiePin = json['kovawebCookiePin'];
     final entries = json['registeredCommas'];
     final seen = <String>{};
     final commas = [
@@ -330,6 +344,10 @@ class AppSettings {
           : null,
       registeredComma: commas.firstOrNull,
       otherCommas: List.unmodifiable(commas.skip(1)),
+      kovawebCookiePin:
+          cookiePin is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(cookiePin)
+          ? cookiePin
+          : null,
     );
   }
 

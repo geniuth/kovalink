@@ -611,7 +611,10 @@ void main() {
         findsOneWidget,
       );
       // No comma found yet: no address (there is no comma.local default).
-      expect(find.byKey(const ValueKey('kova-empty')), findsOneWidget);
+      // kovalink_webtab_1217: the kovapilot tab is kovaweb, so with no comma
+      // it offers 접속 시도 instead of the old empty settings list.
+      expect(find.byKey(const ValueKey('kovaweb-try')), findsOneWidget);
+      expect(find.byType(KovaParamsPanel), findsNothing);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
       expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);

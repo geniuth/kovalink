@@ -1,0 +1,211 @@
+// kovalink_webtab_1217 (janpoo 12/17 10:03 글 1582926276996366438): the
+// comma's settings web (kovaweb, kovapilot gateway/kovaweb/app.py WEB_PORT
+// 8085) opens inside the settings > kovapilot tab. These are the pure rules:
+// whose kovaweb (address and pin), whether a TLS certificate error may be
+// passed, and which navigations stay in the view. No Flutter, no network.
+//
+// TLS (비서실장님 12/17 10:1x): kovaweb is served with the same TLS context
+// and server.pem as the KovaLink API (kovapilot gateway/lan.py 230-232 and
+// 394-396), so the pin the app already holds for the comma ([GatewayPin],
+// SHA-256 of the DER SubjectPublicKeyInfo) is compared with the certificate
+// the web view hands over in its TLS error callback, with the app's own
+// [GatewayPin.ofCertificateDer].
+//
+// 한계 (숨기지 않음, '강제 핀' 아님): 플랫폼 기본 인증 검증 + 자체서명 오류 시 핀 비교,
+// 모든 연결의 강제 핀 검증은 아님. 핀 비교는 플랫폼이 인증서 검증 오류를 낼 때만 돎.
+// 플랫폼 검증을 통과하는 인증서(정상 PKI·사용자/기관 설치 CA)에는 비교가 안 돎 — 앱 API 의
+// 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 캐시될 수 있음(지우는 공개 API 없음).
+import 'package:flutter/foundation.dart';
+import 'package:kovalink/src/features/connect/kovaweb_card.dart';
+import 'package:kovalink/src/network/comma_registry.dart';
+import 'package:kovalink/src/network/gateway_pin.dart';
+import 'package:kovalink/src/network/gateway_session.dart';
+
+/// One comma's kovaweb: its private Wi-Fi IPv4 address and its pin.
+@immutable
+class KovawebTarget {
+  const KovawebTarget({required this.host, required this.pin});
+
+  /// The comma's private Wi-Fi IPv4 address (no name, no VPN address).
+  final String host;
+
+  /// The comma's certificate pin: the registered one, else the one the
+  /// current session checks on every connection.
+  final GatewayPin pin;
+
+  /// `https://<host>:8085/` - no token, query or user info.
+  Uri get origin =>
+      Uri(scheme: 'https', host: host, port: kovawebPort, path: '/');
+
+  @override
+  bool operator ==(Object other) =>
+      other is KovawebTarget && other.host == host && other.pin.matches(pin);
+
+  @override
+  int get hashCode => Object.hash(host, pin);
+
+  @override
+  String toString() => 'KovawebTarget($host, ${pin.short})';
+}
+
+/// The kovaweb of the comma the app has picked, or null.
+///
+/// With a live session that comma is the session's: the pin is its
+/// registration's when it is registered (the same value), else the pin the
+/// session checks on every connection; the address is the session's when it
+/// is a private Wi-Fi IPv4, else the registration's last address. Without a
+/// session it is the preferred registration. This does not wait for the
+/// road view or ask the comma anything: no health check, owner or VPN
+/// registration is needed (비서실장님 12/17 10:14). Without an address or a
+/// pin there is nothing to open (no trust on first use).
+KovawebTarget? kovawebTargetFor({
+  GatewaySession? session,
+  List<RegisteredComma> registered = const [],
+}) {
+  if (session != null && !session.isClosed) {
+    final pin = session.credentials?.pin ?? session.localNetworkPin;
+    if (pin == null) return null;
+    final registration = registered
+        .where((comma) => comma.pin.matches(pin))
+        .firstOrNull;
+    final host =
+        kovawebUri(session.endpoints.host)?.host ??
+        kovawebUri(registration?.host)?.host;
+    return host == null
+        ? null
+        : KovawebTarget(host: host, pin: registration?.pin ?? pin);
+  }
+  final preferred = registered.firstOrNull;
+  final host = kovawebUri(preferred?.host)?.host;
+  return preferred == null || host == null
+      ? null
+      : KovawebTarget(host: host, pin: preferred.pin);
+}
+
+/// What the TLS error callback of the web view may answer.
+enum KovawebTlsVerdict {
+  /// The certificate is the comma's: the error may be passed.
+  proceed,
+
+  /// Another key than the comma's.
+  otherCertificate,
+
+  /// No certificate came with the error (Android before 10 gives none).
+  noCertificate,
+
+  /// The certificate could not be read.
+  unreadableCertificate,
+
+  /// The error is for another address than this kovaweb.
+  otherOrigin,
+
+  /// The view or the target that asked is not the current one any more.
+  stale,
+}
+
+/// [proceed] only when the view that asked is still the current one, the
+/// error is for this kovaweb (https, the comma's IP, 8085) and the
+/// certificate that came with the error has the comma's pin. Everything
+/// else is cancelled: no trust-all, no answer from a check made beforehand.
+KovawebTlsVerdict judgeKovawebTls({
+  required KovawebTarget target,
+  required bool current,
+  required String? scheme,
+  required String? host,
+  required int? port,
+  required List<int>? certificateDer,
+}) {
+  if (!current) return KovawebTlsVerdict.stale;
+  if (scheme?.toLowerCase() != 'https' ||
+      host == null ||
+      host.toLowerCase() != target.host.toLowerCase() ||
+      port != kovawebPort) {
+    return KovawebTlsVerdict.otherOrigin;
+  }
+  if (certificateDer == null || certificateDer.isEmpty) {
+    return KovawebTlsVerdict.noCertificate;
+  }
+  GatewayPin? presented;
+  try {
+    presented = GatewayPin.ofCertificateDer(certificateDer);
+  } on Object {
+    presented = null;
+  }
+  if (presented == null) return KovawebTlsVerdict.unreadableCertificate;
+  return presented.matches(target.pin)
+      ? KovawebTlsVerdict.proceed
+      : KovawebTlsVerdict.otherCertificate;
+}
+
+/// True when [url] is this kovaweb's own origin (https, the comma's IP,
+/// port 8085, no user info). Everything else stays out of the view and is
+/// not opened anywhere else either. kovaweb's plain-http answer on the same
+/// port is a 308 to exactly this origin, so only that redirect is followed.
+bool kovawebKeeps(KovawebTarget target, String url) {
+  final uri = Uri.tryParse(url);
+  return uri != null &&
+      uri.scheme.toLowerCase() == 'https' &&
+      uri.userInfo.isEmpty &&
+      uri.host.toLowerCase() == target.host.toLowerCase() &&
+      uri.hasPort &&
+      uri.port == kovawebPort;
+}
+
+/// Why the kovapilot tab shows no kovaweb.
+enum KovawebProblem {
+  /// No address or pin for the picked comma yet.
+  noComma,
+
+  /// No address yet and 자동 연결 is off.
+  autoConnectOff,
+
+  /// The certificate is not the comma's.
+  otherCertificate,
+
+  /// The certificate could not be checked (none, unreadable, other address).
+  certificateUnchecked,
+
+  /// The page could not be reached.
+  unreachable,
+
+  /// No answer in time.
+  timeout,
+
+  /// kovaweb answered the page with an error status.
+  refused,
+
+  /// The previous comma's web login could not be removed.
+  cookiesNotCleared,
+
+  /// No web view on this device.
+  unsupported,
+}
+
+KovawebProblem kovawebProblemOf(KovawebTlsVerdict verdict) =>
+    verdict == KovawebTlsVerdict.otherCertificate
+    ? KovawebProblem.otherCertificate
+    : KovawebProblem.certificateUnchecked;
+
+abstract final class KovawebText {
+  static const title = '콤마 설정 웹(kovaweb)';
+  static const tryConnect = '접속 시도';
+
+  /// One line under the title.
+  static const about = '기기 설정·Git·재시작은 콤마 설정 웹에서 해요. 콤마와 같은 Wi-Fi에서 열려요.';
+
+  static String problem(KovawebProblem problem) => switch (problem) {
+    KovawebProblem.noComma =>
+      '콤마의 Wi-Fi 주소와 인증서를 아직 몰라요. 콤마와 같은 Wi-Fi에서 \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.autoConnectOff =>
+      '자동 연결이 꺼져 있어요. 장치 연결에서 콤마를 연결한 뒤 \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.otherCertificate =>
+      '등록된 콤마 인증서와 달라요. 열지 않았어요. 다시 등록은 장치 연결에서 해요.',
+    KovawebProblem.certificateUnchecked => '콤마 인증서를 확인하지 못해 열지 않았어요.',
+    KovawebProblem.unreachable =>
+      '콤마 설정 웹에 닿지 못했어요. 콤마와 같은 Wi-Fi인지, kovaweb이 있는 판인지 확인해 주세요.',
+    KovawebProblem.timeout => '콤마 설정 웹이 답하지 않아요. 콤마와 같은 Wi-Fi인지 확인해 주세요.',
+    KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
+    KovawebProblem.cookiesNotCleared => '이전 콤마의 웹 로그인 정보를 지우지 못해 열지 않았어요.',
+    KovawebProblem.unsupported => '이 기기에서는 앱 안에서 콤마 설정 웹을 열 수 없어요.',
+  };
+}

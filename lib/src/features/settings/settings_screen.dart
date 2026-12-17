@@ -8,20 +8,21 @@ import 'package:kovalink/src/features/settings/install_guide_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
-import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/features/settings/kova_info_screen.dart';
+import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
-import 'package:kovalink/src/features/settings/kova_params_panel.dart';
 import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/services/auto_connect_controller.dart';
+import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
@@ -44,6 +45,10 @@ class SettingsScreen extends StatefulWidget {
     this.initialTab,
     this.onTabSelected,
     this.onOpenConnect,
+    this.link,
+    this.autoConnect,
+    this.kovawebCookies,
+    this.kovawebSurfaceFactory,
     this.now,
     super.key,
   });
@@ -73,6 +78,19 @@ class SettingsScreen extends StatefulWidget {
   /// Opens 장치 연결 from the vehicle settings header.
   final VoidCallback? onOpenConnect;
 
+  /// kovalink_webtab_1217: the kovapilot tab is the picked comma's kovaweb
+  /// (registered comma and its session). Null: registrations only.
+  final CommaLink? link;
+
+  /// '접속 시도' without an address runs its search once (지금 찾기).
+  final AutoConnectController? autoConnect;
+
+  /// Whose kovaweb cookies the web view keeps; null = one of this screen's.
+  final KovawebCookieKeeper? kovawebCookies;
+
+  /// The web view (tests pass a fake); null = the platform's, if any.
+  final KovawebSurfaceFactory? kovawebSurfaceFactory;
+
   /// Clock for "n초 전" labels (captures).
   final DateTime Function()? now;
 
@@ -85,7 +103,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsViewMemory {
   final positions = <SettingsTab, double>{};
   final bucket = PageStorageBucket();
-  final kova = KovaSettingsViewMemory();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
@@ -123,6 +140,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.kovaParams ??
       (_ownedKova ??= KovaParamsController(readOnly: true));
 
+  // kovalink_webtab_1217: the kovapilot tab's kovaweb.
+  late final _kovawebTarget = KovawebTargetWatch(
+    link: widget.link,
+    settings: widget.settings,
+  );
+  KovawebCookieKeeper? _ownedCookies;
+  KovawebCookieKeeper get _kovawebCookies =>
+      widget.kovawebCookies ??
+      (_ownedCookies ??= KovawebCookieKeeper(
+        settings: widget.settings,
+        cookies: defaultKovawebCookies(),
+      ));
+  late final KovawebSurfaceFactory? _kovawebSurface =
+      widget.kovawebSurfaceFactory ?? defaultKovawebSurfaceFactory();
+
   @override
   void initState() {
     super.initState();
@@ -141,6 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _scroll.dispose();
     _ownedKova?.dispose();
+    _kovawebTarget.dispose();
     super.dispose();
   }
 
@@ -164,6 +197,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// The found comma's settings address; null before one is found.
   String? get _settingsAddress => widget.settings?.value.settingsEndpoint;
 
+  void _openInfo(BuildContext context) => KovaRoutes.open(
+    context,
+    KovaInfoScreen.route(
+      gateway: widget.controller,
+      kova: _kova,
+      address: _settingsAddress,
+      vehicleSupport: widget.vehicleSupport,
+    ),
+  );
+
+  /// kovalink_webtab_1217 (janpoo 12/17 10:03): the kovapilot tab is the
+  /// comma's settings web (kovaweb) inside the app, or why not and '접속
+  /// 시도'. The settings list that only looked changeable is gone from
+  /// here; 장치 연결 and Git·차량 정보 stay in the small row above it.
+  Widget _kovawebBody(BuildContext context, EdgeInsets padding) {
+    final auto = widget.autoConnect;
+    Widget tab(BuildContext context) => KovawebTab(
+      target: _kovawebTarget,
+      cookies: _kovawebCookies,
+      surfaceFactory: _kovawebSurface,
+      onConnectAttempt: auto?.retryNow,
+      autoConnectOff: auto != null && !auto.enabled,
+      onOpenConnect: widget.onOpenConnect,
+      onOpenInfo: () => _openInfo(context),
+      scrollController: _scroll,
+      scrollKey: PageStorageKey(
+        'settings-scroll-${SettingsTab.kovapilot.name}',
+      ),
+      padding: padding,
+    );
+    return auto == null
+        ? tab(context)
+        : AnimatedBuilder(
+            animation: auto,
+            builder: (context, _) => tab(context),
+          );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
@@ -183,16 +254,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               _buildTabs(context, constraints.maxWidth),
-              Expanded(
-                child: Scrollbar(
-                  controller: _scroll,
-                  thumbVisibility: true,
-                  child: ListView(
-                    key: PageStorageKey('settings-scroll-${_tab.name}'),
-                    controller: _scroll,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: EdgeInsets.fromLTRB(
+              if (_tab == SettingsTab.kovapilot)
+                Expanded(
+                  child: _kovawebBody(
+                    context,
+                    EdgeInsets.fromLTRB(
                       math.max(
                         16,
                         (constraints.maxWidth - readablePageWidth) / 2,
@@ -204,73 +270,74 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       32 + MediaQuery.paddingOf(context).bottom,
                     ),
-                    children: [
-                      if (_tab == SettingsTab.install)
-                        const InstallGuidePanel()
-                      else if (_tab == SettingsTab.kovapilot) ...[
-                        const SizedBox(height: 10),
-                        KovaParamsPanel(
-                          onOpenConnect: widget.onOpenConnect,
-                          onOpenInfo: () => KovaRoutes.open(
-                            context,
-                            KovaInfoScreen.route(
-                              gateway: controller,
-                              kova: _kova,
-                              address: _settingsAddress,
-                              vehicleSupport: widget.vehicleSupport,
-                            ),
-                          ),
-                          settings: settings,
-                          viewMemory: _memory.kova,
-                          gateway: controller,
-                          controller: _kova,
-                          address: _settingsAddress,
-                          now: widget.now,
+                  ),
+                )
+              else
+                Expanded(
+                  child: Scrollbar(
+                    controller: _scroll,
+                    thumbVisibility: true,
+                    child: ListView(
+                      key: PageStorageKey('settings-scroll-${_tab.name}'),
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: EdgeInsets.fromLTRB(
+                        math.max(
+                          16,
+                          (constraints.maxWidth - readablePageWidth) / 2,
                         ),
-                        // kova_kovaweb_1216: device settings are changed on kovaweb; the panel above reads them
-                        const SizedBox(height: 10),
-                        KovawebCard(gateway: _settingsAddress),
-                      ] else if (settings != null) ...[
-                        _DisplaySection(settings: settings),
-                        _LayerSection(settings: settings),
-                        _ShowroomSection(settings: settings),
-                        _DemoSection(
-                          settings: settings,
-                          controller: controller,
+                        8,
+                        math.max(
+                          16,
+                          (constraints.maxWidth - readablePageWidth) / 2,
                         ),
-                        _AutoConnectSection(settings: settings),
-                        if (widget.library != null)
-                          _VehicleModelSection(
+                        32 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      children: [
+                        if (_tab == SettingsTab.install)
+                          const InstallGuidePanel()
+                        else if (settings != null) ...[
+                          _DisplaySection(settings: settings),
+                          _LayerSection(settings: settings),
+                          _ShowroomSection(settings: settings),
+                          _DemoSection(
                             settings: settings,
-                            library: widget.library!,
-                            current:
-                                vehicleModel?.value ??
-                                VehicleModelLoadResult.bundledDefault,
-                            picker: modelPicker,
+                            controller: controller,
                           ),
-                        const DiagnosticsEntry(),
-                        if (settings.storageError case final error?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: Text(
-                              error,
-                              style: const TextStyle(
-                                color: Color(0xFF976000),
-                                fontSize: 12,
+                          _AutoConnectSection(settings: settings),
+                          if (widget.library != null)
+                            _VehicleModelSection(
+                              settings: settings,
+                              library: widget.library!,
+                              current:
+                                  vehicleModel?.value ??
+                                  VehicleModelLoadResult.bundledDefault,
+                              picker: modelPicker,
+                            ),
+                          const DiagnosticsEntry(),
+                          if (settings.storageError case final error?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 10),
+                              child: Text(
+                                error,
+                                style: const TextStyle(
+                                  color: Color(0xFF976000),
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
+                        ] else
+                          VehicleModelCard(
+                            result:
+                                vehicleModel?.value ??
+                                VehicleModelLoadResult.bundledDefault,
                           ),
-                      ] else
-                        VehicleModelCard(
-                          result:
-                              vehicleModel?.value ??
-                              VehicleModelLoadResult.bundledDefault,
-                        ),
-                      if (_tab == SettingsTab.app) const AppVersionFooter(),
-                    ],
+                        if (_tab == SettingsTab.app) const AppVersionFooter(),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

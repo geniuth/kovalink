@@ -2,7 +2,7 @@ import "dart:async";
 import "package:kovalink/src/settings/app_settings.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:kovalink/src/features/settings/settings_screen.dart";
+import "package:kovalink/src/features/settings/kova_params_panel.dart";
 import "package:kovalink/src/kova_params/kova_params_client.dart";
 import "package:kovalink/src/kova_params/kova_params_controller.dart";
 import "package:kovalink/src/services/gateway_controller.dart";
@@ -14,7 +14,9 @@ void main() {
   late GatewayController gateway;
   late SettingsController settings;
   late MemorySettingsStore store;
+  late KovaSettingsViewMemory memory;
   setUp(() async {
+    memory = KovaSettingsViewMemory();
     fake = FakeKovaGateway();
     kova = KovaParamsController(
       clientFactory: (endpoint, onError) => KovaParamsClient.tryCreate(
@@ -52,11 +54,19 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: SettingsScreen(
-            controller: gateway,
-            settings: settings,
-            kovaParams: kova,
-            initialTab: SettingsTab.kovapilot,
+          // kovalink_webtab_1217: the settings > kovapilot tab is kovaweb now
+          // and has no settings list; the list itself is checked here, in
+          // the same kind of scrolling page the tab gave it.
+          body: ListView(
+            children: [
+              KovaParamsPanel(
+                controller: kova,
+                address: "http://127.0.0.1:18082",
+                settings: settings,
+                gateway: gateway,
+                viewMemory: memory,
+              ),
+            ],
           ),
         ),
       ),
@@ -220,10 +230,8 @@ void main() {
         (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
       );
       expect(vertical, findsOneWidget);
-      expect(
-        tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility,
-        isTrue,
-      );
+      // kovalink_webtab_1217: the settings tab's Scrollbar is not around the
+      // list any more (the tab is kovaweb); the list's own scrolling is.
       await tester.ensureVisible(
         find.byKey(const PageStorageKey("kova-group-panel-e2e")),
       );
@@ -325,39 +333,6 @@ void main() {
     },
   );
 
-  testWidgets("tab change retains main position and expansion", (tester) async {
-    await pump(tester);
-    await tester.ensureVisible(
-      find.byKey(const PageStorageKey("kova-group-panel-e2e")),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const PageStorageKey("kova-group-panel-e2e")));
-    await tester.pumpAndSettle();
-    final app = tester.widget<TextButton>(find.widgetWithText(TextButton, "앱"));
-    final vertical = find.byWidgetPredicate(
-      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-    );
-    await tester.drag(vertical, const Offset(0, -480));
-    await tester.pumpAndSettle();
-    final before = tester.state<ScrollableState>(vertical).position.pixels;
-    // Invoke the captured selection callback without changing saved position.
-    app.onPressed!();
-    await tester.pumpAndSettle();
-    tester
-        .widget<TextButton>(find.widgetWithText(TextButton, "kovapilot"))
-        .onPressed!();
-    await tester.pumpAndSettle();
-    expect(
-      tester.state<ScrollableState>(vertical).position.pixels,
-      closeTo(before, 1),
-    );
-    expect(
-      find.byKey(const ValueKey("kova-setting-e2e.level")),
-      findsOneWidget,
-    );
-    expect(fake.posts, isEmpty);
-  });
-
   for (final size in [const Size(320, 640), const Size(915, 412)]) {
     testWidgets("large text search and controls fit $size", (tester) async {
       await pump(tester, size: size, scale: 2.0);
@@ -376,36 +351,6 @@ void main() {
       expect(fake.posts, isEmpty);
     });
   }
-  testWidgets('real route destruction retains scroll and expanded category', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tester.ensureVisible(
-      find.byKey(const PageStorageKey('kova-group-panel-e2e')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const PageStorageKey('kova-group-panel-e2e')));
-    await tester.pumpAndSettle();
-    final vertical = find.byWidgetPredicate(
-      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-    );
-    await tester.drag(vertical, const Offset(0, -480));
-    await tester.pumpAndSettle();
-    final before = tester.state<ScrollableState>(vertical).position.pixels;
-    expect(before, greaterThan(0));
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    await pump(tester);
-    expect(
-      tester.state<ScrollableState>(vertical).position.pixels,
-      closeTo(before, 1),
-    );
-    expect(
-      find.byKey(const ValueKey('kova-setting-e2e.level')),
-      findsOneWidget,
-    );
-    expect(fake.posts, isEmpty);
-  });
 
   testWidgets('detail navigation, numeric boundaries and runtime truth', (
     tester,

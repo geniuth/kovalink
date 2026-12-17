@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_app.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
+import 'package:kovalink/src/features/settings/kova_info_screen.dart';
 import 'package:kovalink/src/features/settings/kova_params_panel.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/kova_params/kova_params_client.dart';
@@ -246,9 +247,15 @@ void main() {
       ),
     );
     await tester.pump();
-    final panel = tester.widget<KovaParamsPanel>(find.byType(KovaParamsPanel));
-    expect(panel.controller.readOnly, isTrue);
-    expect(panel.controller.writeLock, KovaWriteLock.appReadOnly);
+    // kovalink_webtab_1217: the kovapilot tab is kovaweb now - the settings
+    // list is not in it. The screen's own connection is the one its
+    // Git·차량 정보 page gets; it is read-only like before.
+    expect(find.byType(KovaParamsPanel), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('kova-open-info')));
+    await tester.pumpAndSettle();
+    final info = tester.widget<KovaInfoScreen>(find.byType(KovaInfoScreen));
+    expect(info.kova.readOnly, isTrue);
+    expect(info.kova.writeLock, KovaWriteLock.appReadOnly);
   });
 
   testWidgets('the app makes its settings connection read-only', (

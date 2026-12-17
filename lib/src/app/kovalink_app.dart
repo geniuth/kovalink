@@ -5,6 +5,7 @@ import 'package:kovalink/src/app/kovalink_home.dart';
 import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/app/kovalink_pages.dart';
 import 'package:kovalink/src/app/screen_awake.dart';
+import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/network/comma_advert_source.dart';
@@ -86,6 +87,9 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   // through the registered comma's session.
   late final KovaParamsController kovaParams;
   late final CommaLink link;
+  // kovalink_webtab_1217: whose kovaweb login cookies the settings >
+  // kovapilot web view keeps; removing that comma's registration clears them.
+  late final KovawebCookieKeeper kovawebCookies;
   late final VehicleSupportController vehicleSupport;
   late final VehicleSupportBinding _vehicleSupportBinding;
   final vehicleModel = ValueNotifier<VehicleModelLoadResult>(
@@ -123,6 +127,10 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       sessionFor: link.sessionFor,
       readOnly: true,
     );
+    kovawebCookies = KovawebCookieKeeper(
+      settings: settings,
+      cookies: defaultKovawebCookies(),
+    )..watch();
     controller = GatewayController();
     vehicleSupport = VehicleSupportController(
       store:
@@ -187,6 +195,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       kovaParams: kovaParams,
       autoConnect: autoConnect,
       link: link,
+      kovawebCookies: kovawebCookies,
       drive: (context) => KovaLinkHome(
         controller: controller,
         vehicleSupport: vehicleSupport,
@@ -197,6 +206,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
         kovaParams: kovaParams,
         autoConnect: autoConnect,
         link: link,
+        kovawebCookies: kovawebCookies,
       ),
     );
     WidgetsBinding.instance.addObserver(this);
@@ -298,6 +308,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     _screenAwake.setForeground(false);
     WidgetsBinding.instance.removeObserver(this);
     link.removeListener(_handleClearedSession);
+    kovawebCookies.dispose();
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);
