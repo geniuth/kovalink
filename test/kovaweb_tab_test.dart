@@ -19,12 +19,15 @@ import 'package:kovalink/src/features/settings/kova_params_panel.dart';
 import 'package:kovalink/src/features/settings/kovaweb_policy.dart';
 import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
+import 'package:kovalink/src/kova_params/kova_params_client.dart';
+import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/network/comma_link_text.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
+import 'support/fake_kova_gateway.dart';
 import 'support/fake_wifi_gateway.dart';
 
 /// A web view as the tab sees it: what it would report goes through [host].
@@ -509,6 +512,68 @@ void main() {
       );
       expect(surfaces, isEmpty);
       expect(find.text(problem(KovawebProblem.unsupported)), findsOneWidget);
+    });
+
+    // kovalink_webtab_1217 C3: two settings tests that went with the list
+    // (tab change / a destroyed route keep its scroll) also said nothing was
+    // written then; this keeps that, with a connection that could write.
+    testWidgets('tab changes and a destroyed screen write nothing, even with '
+        'a connection that could write', (tester) async {
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = FakeKovaGateway();
+      late KovaParamsController kova;
+      await tester.runAsync(() async {
+        kova = KovaParamsController(
+          clientFactory: (endpoint, onError) => KovaParamsClient.tryCreate(
+            endpoint,
+            transport: fake,
+            onError: onError,
+          ),
+          pollInterval: null,
+        );
+        expect(await kova.connect('http://127.0.0.1:18082'), isNull);
+      });
+      addTearDown(kova.dispose);
+      expect(kova.readOnly, isFalse);
+      expect(kova.writeLock, KovaWriteLock.none);
+      final gateway = GatewayController();
+      addTearDown(gateway.dispose);
+      final settings = SettingsController(store: MemorySettingsStore());
+      Widget screen() => MaterialApp(
+        home: Scaffold(
+          body: SettingsScreen(
+            controller: gateway,
+            settings: settings,
+            kovaParams: kova,
+            initialTab: SettingsTab.kovapilot,
+            kovawebCookies: KovawebCookieKeeper(
+              settings: settings,
+              cookies: FakeCookies([]),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      for (final label in ['앱', 'kovapilot', '설치 안내', 'kovapilot']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('settings-tabs')),
+            matching: find.text(label),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(KovaParamsPanel), findsNothing, reason: label);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kovaweb-try')), findsOneWidget);
+      expect(fake.posts, isEmpty);
+      expect(tester.takeException(), isNull);
     });
   });
 }
