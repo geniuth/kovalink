@@ -802,7 +802,7 @@ class KovawebTargetWatch extends ValueNotifier<KovawebTarget?> {
   }
 }
 
-/// The settings > kovapilot tab body.
+/// The settings > kovapilot tab: kovaweb under the screen's one bar.
 class KovawebTab extends StatefulWidget {
   const KovawebTab({
     required this.target,
@@ -812,6 +812,9 @@ class KovawebTab extends StatefulWidget {
     this.autoConnectOff = false,
     this.onOpenConnect,
     this.onOpenInfo,
+    this.title = '콤마 설정 웹',
+    this.onBack,
+    this.backTooltip = '앱 설정으로 돌아가기',
     this.loadTimeout = const Duration(seconds: 15),
     this.scrollController,
     this.scrollKey,
@@ -835,16 +838,26 @@ class KovawebTab extends StatefulWidget {
   /// 자동 연결 is off (the line says so).
   final bool autoConnectOff;
 
-  /// 장치 연결 and Git·차량 정보 (kept from the tab's old header).
+  /// 장치 연결 and Git·차량 정보 (kept from the tab's old header; now in
+  /// its bar).
   final VoidCallback? onOpenConnect;
   final VoidCallback? onOpenInfo;
+
+  /// kovaweb_fullview_1218 (janpoo 12/18 07:47 '뒤로가기 할 수 있는 appBar만
+  /// 두고 화면에 가득차게 view'): the bar over the page - [onBack] (the
+  /// settings summary; null: no back button), the short [title] and the
+  /// tab's three tools. The page fills everything under it.
+  final String title;
+  final VoidCallback? onBack;
+  final String backTooltip;
 
   /// No page within this: '응답 없음'.
   final Duration loadTimeout;
 
-  /// Without a web view on screen the tab is a list (the settings screen's
-  /// scroll controller and key, so its tab strip and scroll memory work as
-  /// on the other tabs); with one, the header and the view fill the tab.
+  /// Without a web view on screen the body is a list (the settings screen's
+  /// scroll controller, key and [padding], so its scroll memory works as on
+  /// the other tabs); with one, the page fills the body edge to edge and
+  /// stops above the system's bottom inset.
   final ScrollController? scrollController;
   final Key? scrollKey;
   final EdgeInsets padding;
@@ -1081,71 +1094,72 @@ class _KovawebTabState extends State<KovawebTab> {
     final target = _target;
     final surface = _surface;
     final busy = _phase == _Phase.preparing || _phase == _Phase.loading;
-    final header = _Header(
-      target: target,
-      shown: _phase == _Phase.shown,
+    final bar = _Bar(
+      title: widget.title,
+      onBack: widget.onBack,
+      backTooltip: widget.backTooltip,
       onReload: busy ? null : _tryAgain,
       onOpenConnect: widget.onOpenConnect,
       onOpenInfo: widget.onOpenInfo,
     );
+    // Nothing under the bar takes care of the home indicator or the
+    // navigation bar any more (no bottom bar on this screen).
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final Widget body;
     if ((_phase == _Phase.loading || _phase == _Phase.shown) &&
         surface != null) {
-      // the page fills the tab; the header never takes more than about half
-      // of a short screen
-      return Padding(
-        padding: widget.padding.copyWith(
-          bottom: MediaQuery.paddingOf(context).bottom,
-        ),
-        child: LayoutBuilder(
-          builder: (context, box) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
-                child: SingleChildScrollView(child: header),
-              ),
-              Expanded(
-                child: Stack(
-                  key: const ValueKey('kovaweb-view'),
-                  children: [
-                    Positioned.fill(child: surface.build(context)),
-                    if (_phase == _Phase.loading)
-                      const Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        child: LinearProgressIndicator(
-                          key: ValueKey('kovaweb-loading'),
-                        ),
-                      ),
-                  ],
+      // kovaweb_fullview_1218: the page takes everything under the bar, edge
+      // to edge (no side or top margin, no header in between), and stops
+      // above the system's bottom inset. KOVA: 웹이 바 아래를 모두 씀.
+      body = Padding(
+        padding: EdgeInsets.only(bottom: bottom),
+        child: Stack(
+          key: const ValueKey('kovaweb-view'),
+          children: [
+            Positioned.fill(child: surface.build(context)),
+            if (_phase == _Phase.loading)
+              const Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: LinearProgressIndicator(
+                  key: ValueKey('kovaweb-loading'),
                 ),
               ),
-            ],
-          ),
+          ],
         ),
       );
+    } else {
+      final scroll = widget.scrollController;
+      final list = ListView(
+        key: widget.scrollKey,
+        controller: scroll,
+        padding: widget.padding.copyWith(
+          bottom: widget.padding.bottom + bottom,
+        ),
+        children: [
+          _About(target: target),
+          if (busy)
+            const Padding(
+              key: ValueKey('kovaweb-preparing'),
+              padding: EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            _Problem(problem: _problem ?? _idleProblem, onTry: _tryAgain),
+        ],
+      );
+      body = scroll == null
+          ? list
+          : Scrollbar(controller: scroll, thumbVisibility: true, child: list);
     }
-    final scroll = widget.scrollController;
-    final list = ListView(
-      key: widget.scrollKey,
-      controller: scroll,
-      padding: widget.padding,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        header,
-        if (busy)
-          const Padding(
-            key: ValueKey('kovaweb-preparing'),
-            padding: EdgeInsets.symmetric(vertical: 32),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else
-          _Problem(problem: _problem ?? _idleProblem, onTry: _tryAgain),
+        bar,
+        Expanded(child: body),
       ],
     );
-    return scroll == null
-        ? list
-        : Scrollbar(controller: scroll, thumbVisibility: true, child: list);
   }
 }
 
@@ -1214,57 +1228,84 @@ class _Host implements KovawebSurfaceHost {
   Future<bool> confirm(String message) => _state._confirm(_generation, message);
 }
 
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.target,
-    required this.shown,
+/// kovaweb_fullview_1218 (janpoo 12/18 07:47): the screen's one bar - the
+/// way back to the settings summary, a short title and the tools the tab's
+/// old header had (다시 열기 · 장치 연결 · Git·차량 정보, the only way to Git·
+/// 차량 정보) - in one row of 48 px targets. KOVA: 뒤로 · 제목 · 도구 셋, 한 줄.
+class _Bar extends StatelessWidget {
+  const _Bar({
+    required this.title,
+    required this.onBack,
+    required this.backTooltip,
     required this.onReload,
     required this.onOpenConnect,
     required this.onOpenInfo,
   });
 
-  final KovawebTarget? target;
-  final bool shown;
+  final String title;
+  final VoidCallback? onBack;
+  final String backTooltip;
   final VoidCallback? onReload;
   final VoidCallback? onOpenConnect;
   final VoidCallback? onOpenInfo;
 
   @override
   Widget build(BuildContext context) {
-    final target = this.target;
-    const muted = KovaTheme.muted;
+    final onBack = this.onBack;
     IconButton button(
       String key,
       String tip,
       IconData icon,
-      VoidCallback? on,
-    ) => IconButton(
+      VoidCallback? on, {
+      double? size,
+    }) => IconButton(
       key: ValueKey(key),
       tooltip: tip,
       constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       onPressed: on,
-      icon: Icon(icon),
+      icon: Icon(icon, size: size),
     );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            key: const ValueKey('kova-settings-header'),
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Text(
-                KovawebText.title,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+    // A bar stays one row at large text (2x at most, the title shortens),
+    // so the page keeps its height on a short landscape phone.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 2,
+      child: Material(
+        key: const ValueKey('kova-settings-header'),
+        color: Theme.of(context).colorScheme.surface,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: KovaTheme.divider)),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              child: Row(
                 children: [
+                  if (onBack != null)
+                    button(
+                      'settings-back',
+                      backTooltip,
+                      Icons.chevron_left_rounded,
+                      onBack,
+                      size: 30,
+                    )
+                  else
+                    const SizedBox(width: 12),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        key: const ValueKey('settings-detail-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                   button(
                     'kova-refresh',
                     'kovaweb 다시 열기',
@@ -1285,17 +1326,37 @@ class _Header extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            target == null
-                ? KovawebText.about
-                : '${KovawebText.about} · ${target.host}:${target.origin.port}',
-            key: const ValueKey('kovaweb-about'),
-            style: const TextStyle(color: muted, fontSize: 13, height: 1.4),
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The line the tab's old header had under its title, now only while there
+/// is no page (the waiting, 접속 시도 and problem screens): where the page
+/// opens and which address it is tried at.
+class _About extends StatelessWidget {
+  const _About({required this.target});
+
+  final KovawebTarget? target;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = this.target;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      child: Text(
+        target == null
+            ? KovawebText.about
+            : '${KovawebText.about} · ${target.host}:${target.origin.port}',
+        key: const ValueKey('kovaweb-about'),
+        style: const TextStyle(
+          color: KovaTheme.muted,
+          fontSize: 13,
+          height: 1.4,
+        ),
       ),
     );
   }

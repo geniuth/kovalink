@@ -339,7 +339,14 @@ void main() {
       await tester.pump();
       expect(find.byKey(const ValueKey('kovaweb-loading')), findsNothing);
       expect(find.byKey(const ValueKey('kovaweb-try')), findsNothing);
-      expect(find.textContaining('192.168.0.5:8085'), findsOneWidget);
+      // kovaweb_fullview_1218 (janpoo 12/18 07:47): the page takes everything
+      // under the screen's one bar; the line with the address is only there
+      // while there is no page (kovaweb_fullview_1218_test.dart).
+      expect(find.textContaining('192.168.0.5:8085'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('kova-settings-header')),
+        findsOneWidget,
+      );
     },
   );
 

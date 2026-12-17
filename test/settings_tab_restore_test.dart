@@ -13,6 +13,9 @@ void main() {
   // kovalink_mockup_1217 (승인 시안 01): 콤마 설정 웹 and 설치 안내 replace the
   // summary. Back from them is the summary (now the last tab); leaving
   // settings from one by the bottom bar's 로드뷰 keeps it for next time.
+  // kovaweb_fullview_1218 (janpoo 12/18 07:47): 콤마 설정 웹 has no bottom bar;
+  // settings is left from it when the app comes back from the background
+  // (KovaLinkApp pops to the drive screen then) - kept for next time alike.
   testWidgets("home reopens the last settings screen; back from a detail is "
       "the summary", (tester) async {
     final gateway = GatewayController();
@@ -36,7 +39,14 @@ void main() {
       expect(settings.value.lastSettingsTab, tab);
       expect(store.data?["lastSettingsTab"], tab.name);
       expect(route(), KovaLinkPages.settingsRoute(tab));
-      await tester.tap(find.byKey(const ValueKey("settings-nav-road-view")));
+      if (tab == SettingsTab.kovapilot) {
+        expect(find.byKey(const ValueKey("settings-nav")), findsNothing);
+        Navigator.of(
+          tester.element(find.byType(SettingsScreen)),
+        ).popUntil((route) => route.isFirst);
+      } else {
+        await tester.tap(find.byKey(const ValueKey("settings-nav-road-view")));
+      }
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsNothing);
       await tester.tap(find.byTooltip("설정"));

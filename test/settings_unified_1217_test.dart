@@ -279,21 +279,35 @@ void main() {
 
   // kovalink_mockup_1217: back from a detail (시안 03 '‹') is the summary —
   // the back arrow, the system back and the bottom bar's 설정 alike.
+  // kovaweb_fullview_1218 (janpoo 12/18 07:47): 콤마 설정 웹 has one bar over
+  // the page instead of the detail header, and no bottom bar - its bar's back
+  // arrow is the way back there.
   for (final way in ['back arrow', 'system back', 'bottom bar 설정']) {
     testWidgets('every detail screen comes back to the summary: $way', (
       tester,
     ) async {
       final (gateway, settings) = await _pump(tester);
-      for (final open in [
-        () => openMoreSettings(tester),
-        () => openSettingsTab(tester, SettingsTab.kovapilot),
-        () => openSettingsTab(tester, SettingsTab.install),
+      for (final (screen, open) in [
+        ('more', () => openMoreSettings(tester)),
+        ('kovapilot', () => openSettingsTab(tester, SettingsTab.kovapilot)),
+        ('install', () => openSettingsTab(tester, SettingsTab.install)),
       ]) {
         await open();
+        final web = screen == 'kovapilot';
         expect(
-          find.byKey(const ValueKey('settings-detail-header')),
+          find.byKey(
+            ValueKey(web ? 'kova-settings-header' : 'settings-detail-header'),
+          ),
           findsOneWidget,
+          reason: screen,
         );
+        if (web) {
+          expect(
+            find.byKey(const ValueKey('settings-detail-header')),
+            findsNothing,
+          );
+          expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+        }
         switch (way) {
           case 'back arrow':
             await tester.tap(find.byKey(const ValueKey('settings-back')));
@@ -301,16 +315,23 @@ void main() {
             await tester.binding.handlePopRoute();
           default:
             await tester.tap(
-              find.byKey(const ValueKey('settings-nav-settings')),
+              find.byKey(
+                ValueKey(web ? 'settings-back' : 'settings-nav-settings'),
+              ),
             );
         }
         await tester.pump();
         expect(
           find.byKey(const PageStorageKey('settings-scroll-app')),
           findsOneWidget,
+          reason: screen,
         );
         expect(
           find.byKey(const ValueKey('settings-detail-header')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('kova-settings-header')),
           findsNothing,
         );
         expect(settings.value.lastSettingsTab, SettingsTab.app);

@@ -303,10 +303,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// kovalink_webtab_1217 (janpoo 12/17 10:03): the kovapilot tab is the
   /// comma's settings web (kovaweb) inside the app, or why not and '접속
   /// 시도'. The settings list that only looked changeable is gone from
-  /// here; 장치 연결 and Git·차량 정보 stay in the small row above it.
+  /// here. kovaweb_fullview_1218 (janpoo 12/18 07:47): the tab draws the
+  /// screen's one bar (back to the summary, the title, 다시 열기 · 장치
+  /// 연결 · Git·차량 정보) and the page fills everything under it.
   Widget _kovawebBody(BuildContext context, EdgeInsets padding) {
     final auto = widget.autoConnect;
     Widget tab(BuildContext context) => KovawebTab(
+      title: _detailTitle,
+      onBack: _back,
       target: _kovawebTarget,
       cookies: _kovawebCookies,
       surfaceFactory: _kovawebSurface,
@@ -348,6 +352,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
           // The bottom bar keeps the home indicator inset itself.
           final padding = EdgeInsets.fromLTRB(side, 8, side, 32);
+          // kovaweb_fullview_1218 (janpoo 12/18 07:47 '뒤로가기 할 수 있는
+          // appBar만 두고 화면에 가득차게'): 콤마 설정 웹 is its own bar over
+          // the page - no detail header, no bottom bar. The other settings
+          // screens keep both. KOVA: 웹 화면만 앱 바 하나, 하단 바 없음.
+          final web = _tab == SettingsTab.kovapilot;
           return PopScope(
             canPop: _atHome,
             onPopInvokedWithResult: (didPop, _) {
@@ -357,7 +366,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               bucket: _pageStorage,
               child: Column(
                 children: [
-                  if (!_atHome)
+                  if (!_atHome && !web)
                     _DetailHeader(
                       title: _detailTitle,
                       subtitle: _detailSubtitle,
@@ -365,16 +374,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onBack: _back,
                     ),
                   Expanded(
-                    child: _tab == SettingsTab.kovapilot
+                    child: web
                         ? _kovawebBody(context, padding)
                         : _list(context, padding),
                   ),
-                  _SettingsNavBar(
-                    inset: side,
-                    onConnect: widget.onOpenConnect,
-                    onRoadView: _openRoadView,
-                    onSettings: _goHome,
-                  ),
+                  if (!web)
+                    _SettingsNavBar(
+                      inset: side,
+                      onConnect: widget.onOpenConnect,
+                      onRoadView: _openRoadView,
+                      onSettings: _goHome,
+                    ),
                 ],
               ),
             ),

@@ -12,12 +12,15 @@ import 'support/settings_nav.dart';
 // strip became the summary's detail screens. What stays pinned while the body
 // scrolls is the bottom bar (연결 · 로드뷰 · 설정) and, on a detail screen, its
 // header with the way back. Same sizes, text scales and both brightnesses.
+// kovaweb_fullview_1218 (janpoo 12/18 07:47): 콤마 설정 웹 has neither - one bar
+// with the way back stays pinned over a body that reaches the bottom.
 
 enum _Screen { home, more, kovapilot, install }
 
 Finder get _bar => find.byKey(const ValueKey('settings-nav'));
 Finder get _detailHeader =>
     find.byKey(const ValueKey('settings-detail-header'));
+Finder get _webBar => find.byKey(const ValueKey('kova-settings-header'));
 Finder _item(String key) => find.byKey(ValueKey('settings-nav-$key'));
 Finder _body(_Screen screen) => find.byKey(
   PageStorageKey(switch (screen) {
@@ -186,15 +189,21 @@ void main() {
           }
           for (final screen in _Screen.values) {
             await _open(tester, screen);
+            final web = screen == _Screen.kovapilot;
+            final header = web ? _webBar : _detailHeader;
             expect(_body(screen), findsOneWidget, reason: screen.name);
             expect(
-              _detailHeader,
+              header,
               screen == _Screen.home ? findsNothing : findsOneWidget,
               reason: screen.name,
             );
+            if (web) {
+              expect(_detailHeader, findsNothing, reason: screen.name);
+              expect(_bar, findsNothing, reason: screen.name);
+            }
             final headerRect = screen == _Screen.home
                 ? null
-                : tester.getRect(_detailHeader);
+                : tester.getRect(header);
             final bodyRect = tester.getRect(_body(screen));
             if (headerRect != null) {
               expect(
@@ -205,7 +214,9 @@ void main() {
             }
             expect(
               bodyRect.bottom,
-              lessThanOrEqualTo(barRect.top + .01),
+              web
+                  ? closeTo(size.height, .01)
+                  : lessThanOrEqualTo(barRect.top + .01),
               reason: screen.name,
             );
             expect(
@@ -223,14 +234,16 @@ void main() {
                 reason: screen.name,
               );
             }
-            expect(
-              tester.getRect(_bar),
-              barRect,
-              reason: 'body scrolling must not move the bar (${screen.name})',
-            );
+            if (!web) {
+              expect(
+                tester.getRect(_bar),
+                barRect,
+                reason: 'body scrolling must not move the bar (${screen.name})',
+              );
+            }
             if (headerRect != null) {
               expect(
-                tester.getRect(_detailHeader),
+                tester.getRect(header),
                 headerRect,
                 reason: 'nor the header (${screen.name})',
               );
@@ -240,7 +253,11 @@ void main() {
                 reason: screen.name,
               );
             }
-            expect(_item('settings').hitTestable(), findsOneWidget);
+            expect(
+              _item('settings').hitTestable(),
+              web ? findsNothing : findsOneWidget,
+              reason: screen.name,
+            );
             expect(tester.takeException(), isNull);
           }
           semantics.dispose();

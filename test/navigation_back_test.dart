@@ -287,7 +287,9 @@ void main() {
 
   // kovalink_mockup_1217 (승인 시안 01): 콤마 설정 웹 and 설치 안내 replace the
   // summary; back, the back arrow or the bottom bar's 설정 is the summary,
-  // and only back from the summary is the drive screen.
+  // and only back from the summary is the drive screen. kovaweb_fullview_1218
+  // (janpoo 12/18 07:47): 콤마 설정 웹 has no bottom bar - back or its bar's
+  // back arrow.
   testWidgets('settings details replace the summary: back is the summary, '
       'then the drive', (tester) async {
     final platform = _Platform(tester);
@@ -307,8 +309,8 @@ void main() {
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('settings-nav-settings')));
-    await _settle(tester);
+    expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+    await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await tester.tap(_summary('kovaweb'));
     await _settle(tester);
@@ -331,23 +333,31 @@ void main() {
   });
 
   // kovalink_mockup_1217: the bottom bar's 로드뷰 (tooltip 주행 화면으로
-  // 돌아가기) took over the page header's back button.
-  testWidgets('the bottom bar 로드뷰 goes to the drive screen from any '
-      'settings screen', (tester) async {
+  // 돌아가기) took over the page header's back button. kovaweb_fullview_1218
+  // (janpoo 12/18 07:47): 콤마 설정 웹 has no bottom bar, so from there it is
+  // the back arrow to the summary first, then its 로드뷰.
+  testWidgets('the bottom bar 로드뷰 goes to the drive screen from the '
+      'settings screens that have the bar', (tester) async {
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
     await tester.tap(_summary('kovaweb'));
     await _settle(tester);
+    expect(find.byTooltip(KovaRoutes.backToDrive), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await tester.tap(find.byTooltip(KovaRoutes.backToDrive));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive]);
 
-    // 장치 연결 opens from the kovapilot header: its back button returns there.
-    // Settings reopens on 콤마 설정 웹, the screen it was left from.
+    // 장치 연결 opens from the kovapilot bar: its back button returns there.
+    // Settings reopens on the summary, the screen it was left from.
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    await tester.tap(_summary('kovaweb'));
+    await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [
@@ -358,6 +368,9 @@ void main() {
     await tester.tap(find.byTooltip(KovaRoutes.backToSettings));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+    await tester.tap(find.byKey(const ValueKey('settings-back')));
+    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await tester.tap(find.byTooltip(KovaRoutes.backToDrive));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive]);
