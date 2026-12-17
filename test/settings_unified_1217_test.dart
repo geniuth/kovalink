@@ -13,6 +13,8 @@ import 'package:kovalink/src/features/settings/app_version_footer.dart';
 import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
+import 'package:kovalink/src/network/gateway_session.dart';
+import 'package:kovalink/src/network/kovapilot_endpoints.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
@@ -79,6 +81,18 @@ final _list = find.descendant(
 String? _lineText(WidgetTester tester) => tester
     .widget<Text>(find.byKey(const ValueKey('settings-connection-comma')))
     .data;
+
+/// A CommaLink holding [held] as its session, the way CommaLink keeps the
+/// last session after the connection ends. It opens nothing.
+class _HeldLink extends CommaLink {
+  _HeldLink(SettingsController settings, this.held)
+    : super(settings: settings, tokens: MemoryCommaTokenStore());
+
+  final GatewaySession held;
+
+  @override
+  GatewaySession? get session => held;
+}
 
 void main() {
   testWidgets('app tab order: connection, comma web, display, more', (
@@ -319,6 +333,103 @@ void main() {
       expect(link!.session, isNull);
       expect(link!.registered?.pin, a.pin);
       expect(_lineText(tester), '등록한 콤마 · 192.168.0.5 외 1대');
+      await _unmount(tester, gateway, settings);
+      link!.dispose();
+    });
+
+    // kovalink_unified_ui_1217 review 2 (checker 18:10): a CommaLink keeps
+    // its session after the connection ends (GatewayController.disconnect
+    // and a dropped socket change only the telemetry, a failed open keeps
+    // the last session), so the line says 지금 연결 only while the badge
+    // reads 연결됨 and the live address is that session's comma.
+    test('liveSession: the session only while the telemetry is live to it', () {
+      final c = GatewaySession(
+        endpoints: const KovapilotEndpoints(host: '192.168.0.7', secure: true),
+        localNetworkPin: stranger,
+      );
+      addTearDown(c.close);
+      final gateway = GatewayController();
+      addTearDown(gateway.dispose);
+      expect(liveSession(gateway, null), isNull);
+      expect(liveSession(gateway, c), isNull);
+      gateway
+        ..mode = GatewayMode.live
+        ..connectedEndpoint = c.endpoints.telemetry;
+      expect(liveSession(gateway, c), same(c));
+      gateway.connectedEndpoint = a.endpoints.telemetry;
+      expect(liveSession(gateway, c), isNull, reason: 'live to another comma');
+      gateway.connectedEndpoint = null;
+      expect(liveSession(gateway, c), isNull, reason: 'no live address');
+      gateway.connectedEndpoint = c.endpoints.telemetry;
+      for (final mode in [
+        GatewayMode.connecting,
+        GatewayMode.demo,
+        GatewayMode.disconnected,
+        GatewayMode.error,
+      ]) {
+        gateway.mode = mode;
+        expect(liveSession(gateway, c), isNull, reason: '$mode');
+      }
+      gateway.mode = GatewayMode.live;
+      expect(liveSession(gateway, c), same(c));
+      c.close();
+      expect(liveSession(gateway, c), isNull, reason: 'closed session');
+    });
+
+    testWidgets('a session left after the connection ends is not 지금 연결', (
+      tester,
+    ) async {
+      final c = GatewaySession(
+        endpoints: const KovapilotEndpoints(host: '192.168.0.7', secure: true),
+        localNetworkPin: stranger,
+      );
+      addTearDown(c.close);
+      _HeldLink? link;
+      final (gateway, settings) = await _pump(
+        tester,
+        makeLink: (s) => link = _HeldLink(s, c),
+      );
+      final badge = find.byKey(const ValueKey('settings-connection-state'));
+      String label() => tester
+          .widget<Text>(find.descendant(of: badge, matching: find.byType(Text)))
+          .data!;
+      Future<void> telemetry(GatewayMode mode, String? endpoint) async {
+        gateway
+          ..mode = mode
+          ..connectedEndpoint = endpoint
+          ..notifyListeners();
+        await tester.pump();
+      }
+
+      expect(_lineText(tester), '등록한 콤마가 아직 없어요.');
+      await telemetry(GatewayMode.live, c.endpoints.telemetry);
+      expect(label(), '연결됨');
+      expect(_lineText(tester), '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.');
+      gateway.disconnect();
+      await tester.pump();
+      expect(label(), '연결 안 됨');
+      expect(link!.session, same(c));
+      expect(_lineText(tester), '등록한 콤마가 아직 없어요.');
+
+      await tester.runAsync(
+        () => settings.update((s) => s.copyWith(registeredComma: a)),
+      );
+      await telemetry(GatewayMode.live, c.endpoints.telemetry);
+      expect(_lineText(tester), '등록한 콤마 · 192.168.0.5 · 지금 연결은 등록 안 된 콤마');
+      // A dropped socket (GatewayController._handleDisconnect) leaves error
+      // and no live address; the session is still held.
+      await telemetry(GatewayMode.error, null);
+      expect(label(), '연결 오류');
+      expect(link!.session, same(c));
+      expect(_lineText(tester), '등록한 콤마 · 192.168.0.5');
+      for (final mode in [GatewayMode.connecting, GatewayMode.demo]) {
+        await telemetry(mode, c.endpoints.telemetry);
+        expect(_lineText(tester), '등록한 콤마 · 192.168.0.5', reason: '$mode');
+      }
+      // Live again, to the saved comma, while the old session stays.
+      await telemetry(GatewayMode.live, a.endpoints.telemetry);
+      expect(label(), '연결됨');
+      expect(_lineText(tester), '등록한 콤마 · 192.168.0.5');
       await _unmount(tester, gateway, settings);
       link!.dispose();
     });

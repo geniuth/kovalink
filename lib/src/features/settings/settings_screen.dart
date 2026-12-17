@@ -21,6 +21,7 @@ import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
+import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -595,8 +596,9 @@ class _SectionNote extends StatelessWidget {
 /// kovalink_unified_ui_1217 review (checker 17:13): the 내 콤마 card's line.
 /// [saved] is what this phone stores, preferred first. CommaLink.registered
 /// is null both with nothing saved and while a live session is with another
-/// comma, so the card tells those apart from the saved list and the live
-/// session's pin. Without a CommaLink the saved list alone is shown.
+/// comma, so the card tells those apart from the saved list and the pin of
+/// the comma live now ([live], [livePin]; see [liveSession]). Without a
+/// CommaLink, or while nothing is live, the saved list alone is shown.
 @visibleForTesting
 String connectionCommaLine(
   List<RegisteredComma> saved, {
@@ -612,6 +614,29 @@ String connectionCommaLine(
   return saved.any((comma) => comma.pin == livePin)
       ? '$head · 지금 연결은 등록한 다른 콤마'
       : '$head · 지금 연결은 등록 안 된 콤마';
+}
+
+/// kovalink_unified_ui_1217 review 2 (checker 18:10): the session of the
+/// comma the telemetry is live to now, else null. A CommaLink keeps its
+/// session after the connection ends (GatewayController.disconnect and a
+/// dropped socket change only the telemetry, a failed open keeps the last
+/// one), so the session alone does not say what is connected: it counts
+/// only while the badge reads 연결됨 and the live address is the session's
+/// comma (GatewaySession.covers, the check the telemetry opens through).
+@visibleForTesting
+GatewaySession? liveSession(
+  GatewayController controller,
+  GatewaySession? session,
+) {
+  final endpoint = controller.connectedEndpoint;
+  if (session == null ||
+      session.isClosed ||
+      controller.mode != GatewayMode.live ||
+      endpoint == null) {
+    return null;
+  }
+  final uri = Uri.tryParse(endpoint);
+  return uri != null && session.covers(uri) ? session : null;
 }
 
 /// kovalink_unified_ui_1217: 연결 상태 first. It reads what the app
@@ -638,7 +663,7 @@ class _ConnectionCard extends StatelessWidget {
       listenable: Listenable.merge([controller.status, settings, ?link]),
       builder: (context, _) {
         final text = Theme.of(context).textTheme;
-        final live = link?.session;
+        final live = liveSession(controller, link?.session);
         final line = connectionCommaLine(
           settings.value.registeredCommas,
           live: live != null,
