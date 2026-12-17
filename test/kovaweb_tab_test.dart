@@ -53,17 +53,32 @@ class FakeStores implements KovawebStores {
   /// A bound view of it is alive or of unknown end (status: busy).
   final live = <String>{};
   bool deleteBrowsingData = true;
+
+  /// The phone's WebView has MULTI_PROFILE now. Without it the adapter
+  /// answers 'unsupported' to names, clear and delete (fix5, c955f94 검토
+  /// (1)) - unknown, never 'absent' or none.
+  bool multiProfile = true;
   Completer<void>? holdClear;
 
-  @override
-  Future<bool> isFree(String profile) async => !live.contains(profile);
+  /// isFree waits for this (a native answer that comes late).
+  Completer<void>? holdFree;
 
   @override
-  Future<List<String>> names() async => device.toList();
+  Future<bool> isFree(String profile) async {
+    if (holdFree case final hold?) await hold.future;
+    return !live.contains(profile);
+  }
+
+  @override
+  Future<List<String>> names() async {
+    if (!multiProfile) throw StateError('kovaweb profile names: unsupported');
+    return device.toList();
+  }
 
   @override
   Future<KovawebClear> clear(String profile) async {
     log.add('clear $profile');
+    if (!multiProfile) return KovawebClear.unsupported;
     if (live.contains(profile)) return KovawebClear.busy;
     if (!deleteBrowsingData) return KovawebClear.unsupported;
     if (holdClear case final hold?) await hold.future;
@@ -76,6 +91,8 @@ class FakeStores implements KovawebStores {
   @override
   Future<KovawebDelete> delete(String profile) async {
     log.add('delete $profile');
+    // by name: this file also compiles against c955f94 (the red run)
+    if (!multiProfile) return KovawebDelete.values.byName('unsupported');
     if (live.contains(profile) || loaded.contains(profile)) {
       return KovawebDelete.inUse;
     }
@@ -154,8 +171,26 @@ class FakeSurface implements KovawebSurface {
 
 class FaultStore extends MemorySettingsStore {
   bool Function(Map<String, dynamic>)? reject;
+
+  /// Writes that match wait for [release] - and never reach the store if it
+  /// does not come (a run that ends while it writes).
+  bool Function(Map<String, dynamic>)? hold;
+  final held = <Completer<void>>[];
+
+  void release() {
+    for (final gate in held) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    held.clear();
+  }
+
   @override
   Future<void> write(Map<String, dynamic> json) async {
+    if (hold?.call(json) == true) {
+      final gate = Completer<void>();
+      held.add(gate);
+      await gate.future;
+    }
     if (reject?.call(json) == true) throw StateError('disk full');
     await super.write(json);
   }
@@ -601,6 +636,227 @@ void main() {
     expect(claim.fresh, isTrue);
     expect(stores.log, containsAll(['delete $waiting', 'delete $unknown']));
     expect(stores.log, isNot(contains('delete $inUse')));
+    keeper.dispose();
+    settings.dispose();
+  });
+
+  // fix5 (비서실장님 c955f94 종합 검토) — 회귀 시험, 고치기 전에 먼저 넣음
+  testWidgets('(1) no MULTI_PROFILE for a while is no proof that the old data '
+      'is gone: supported -> support lost -> registration removed -> support '
+      'back; the profile stays 재사용 금지·삭제 대기 with its gate until it '
+      'is really deleted', (tester) async {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    final store = MemorySettingsStore();
+    final settings = SettingsController(
+      store: store,
+      initial: AppSettings(registeredComma: commaA),
+    );
+    final h = Harness(settings: settings)..target.value = targetA;
+    h.keeper.watch();
+    await tester.pumpWidget(h.app());
+    await tester.pump();
+    final a1 = h.keeper.profileOf(pinA)!;
+    expect(h.loads, 1);
+    KovawebRetired? a1Now() => tableOf(store.data).retired[a1];
+    // the phone's WebView loses MULTI_PROFILE (another version)
+    h.stores.multiProfile = false;
+    await settings.update((s) => s.withoutComma(commaA));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(a1Now()?.gate, isTrue);
+    expect(a1Now()?.state, KovawebDeletion.waiting);
+    expect(a1Now()?.cleared, isFalse);
+    // registered again: nothing opens while nothing is known about A1
+    await settings.update((s) => s.copyWith(registeredComma: commaA));
+    await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+    await tester.pump();
+    expect(
+      find.text(problem(KovawebProblem.cookiesNotCleared)),
+      findsOneWidget,
+    );
+    expect(h.loads, 1);
+    h.keeper.dispose();
+    // a later run, still without MULTI_PROFILE: the sweep learns nothing
+    await tester.pumpWidget(const SizedBox());
+    h.stores.restart();
+    final again = SettingsController(store: store);
+    await again.load();
+    final next = Harness(settings: again, stores: h.stores)
+      ..target.value = targetA;
+    next.keeper.watch();
+    await tester.pumpWidget(next.app());
+    await tester.pump();
+    expect(
+      find.text(problem(KovawebProblem.cookiesNotCleared)),
+      findsOneWidget,
+    );
+    expect(a1Now()?.state, KovawebDeletion.waiting);
+    expect(a1Now()?.cleared, isFalse);
+    expect(next.loads, 0);
+    // support is back: A1 is deleted (삭제 접수), then A opens anew
+    h.stores.multiProfile = true;
+    await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+    await tester.pump();
+    await tester.pump();
+    final a2 = next.keeper.profileOf(pinA)!;
+    expect(a2, isNot(a1));
+    expect(a1Now()?.state, KovawebDeletion.accepted);
+    expect(next.loads, 1);
+    next.keeper.dispose();
+  });
+
+  test('(2) a later run writes an unknown profile\'s retirement down before '
+      'it deletes it: a failed write deletes nothing; a run that ends while '
+      'it writes deletes nothing; a restart whose first random name is that '
+      'very one never hands it out', () async {
+    const unknown = 'kovaweb-55555555555555555555555555555555';
+    final store = FaultStore();
+    final stores = FakeStores([])..device.add(unknown);
+    // 1. the write fails: nothing is deleted
+    store.reject = (_) => true;
+    final first = SettingsController(store: store);
+    await first.load();
+    final keeper1 = KovawebCookieKeeper(
+      settings: first,
+      stores: stores,
+      random: Scripted(List.filled(16, 0x55)),
+    );
+    final refused = await keeper1.claim(pinA);
+    expect(refused.profile, isNull);
+    expect(stores.log, isNot(contains('delete $unknown')));
+    expect(stores.device, contains(unknown));
+    keeper1.dispose();
+    // 2. the run ends while the retirement is being written
+    store
+      ..reject = null
+      ..hold = (_) => true;
+    final second = SettingsController(store: store);
+    await second.load();
+    final keeper2 = KovawebCookieKeeper(
+      settings: second,
+      stores: stores,
+      random: Scripted(List.filled(16, 0x55)),
+    );
+    unawaited(keeper2.claim(pinA));
+    await pumpEventQueue();
+    expect(store.held, isNotEmpty);
+    expect(stores.log, isNot(contains('delete $unknown')));
+    expect(tableOf(store.data).retired, isEmpty);
+    keeper2.dispose();
+    // 3. a restart (the held write never landed); the first random name
+    // is that very one again
+    store.hold = null;
+    stores.restart();
+    final third = SettingsController(store: store);
+    await third.load();
+    final keeper3 = KovawebCookieKeeper(
+      settings: third,
+      stores: stores,
+      random: Scripted(List.filled(16, 0x55)),
+    );
+    final claim = await keeper3.claim(pinA);
+    expect(claim.profile, isNot(unknown));
+    expect(claim.profile, matches(name));
+    expect(
+      tableOf(store.data).retired[unknown]?.state,
+      KovawebDeletion.accepted,
+    );
+    expect(stores.log.where((l) => l == 'delete $unknown'), hasLength(1));
+    keeper3.dispose();
+    third.dispose();
+  });
+
+  test('(3) removing a registration gates every profile of that comma, also '
+      'the ones retired before (an A->B->A rotation)', () {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    const rotated = 'kovaweb-88888888888888888888888888888888';
+    const active = 'kovaweb-99999999999999999999999999999999';
+    final before = AppSettings(
+      registeredComma: commaA,
+      kovawebProfiles: KovawebProfileTable.empty
+          .withActive(pinA.hex, rotated)
+          .retiring(pinA.hex, gate: false)
+          .withActive(pinA.hex, active),
+    );
+    final after = before.withoutComma(commaA).kovawebProfiles;
+    expect(after.active, isEmpty);
+    expect(after.retired[rotated]?.gate, isTrue);
+    expect(after.retired[active]?.gate, isTrue);
+  });
+
+  test('(3) a registration removed while a claim rotates a busy profile: that '
+      'claim makes no new active profile, the rotated-out one gets the '
+      'removal\'s gate, and a new registration waits for it', () async {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    const p1 = 'kovaweb-66666666666666666666666666666666';
+    final store = FaultStore();
+    final settings = SettingsController(
+      store: store,
+      initial: AppSettings(
+        registeredComma: commaA,
+        kovawebProfiles: KovawebProfileTable.empty
+            .withActive(pinA.hex, p1)
+            .boundNow(p1),
+      ),
+    );
+    // an old view of P1 lingers (its end unknown)
+    final stores = FakeStores([])
+      ..device.add(p1)
+      ..live.add(p1);
+    final keeper = KovawebCookieKeeper(settings: settings, stores: stores)
+      ..watch();
+    // the rotation's write (P1 retired, no gate) waits on the disk
+    store.hold = (json) => tableOf(json).retired[p1]?.gate == false;
+    final pending = keeper.claim(pinA);
+    await pumpEventQueue();
+    expect(store.held, hasLength(1));
+    // meanwhile the registration is removed
+    final removed = settings.update((s) => s.withoutComma(commaA));
+    store.hold = null;
+    store.release();
+    final claim = await pending;
+    await removed;
+    await pumpEventQueue();
+    expect(claim.profile, isNull);
+    expect(settings.value.kovawebProfiles.active, isEmpty);
+    expect(tableOf(store.data).active, isEmpty);
+    expect(tableOf(store.data).retired[p1]?.gate, isTrue);
+    // registered again: P1's old view may still live, so nothing opens
+    await settings.update((s) => s.copyWith(registeredComma: commaA));
+    final again = await keeper.claim(pinA);
+    expect(again.profile, isNull);
+    expect(again.problem, KovawebProblem.cookiesNotCleared);
+    expect(tableOf(store.data).active, isEmpty);
+    keeper.dispose();
+    settings.dispose();
+  });
+
+  test('(3) a registration removed while a claim asks whether its profile is '
+      'free: the claim never hands out that now retired profile', () async {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    const p1 = 'kovaweb-77777777777777777777777777777777';
+    final settings = SettingsController(
+      store: MemorySettingsStore(),
+      initial: AppSettings(
+        registeredComma: commaA,
+        kovawebProfiles: KovawebProfileTable.empty
+            .withActive(pinA.hex, p1)
+            .boundNow(p1),
+      ),
+    );
+    final stores = FakeStores([])..device.add(p1);
+    final keeper = KovawebCookieKeeper(settings: settings, stores: stores)
+      ..watch();
+    stores.holdFree = Completer<void>();
+    final pending = keeper.claim(pinA);
+    await pumpEventQueue();
+    await settings.update((s) => s.withoutComma(commaA));
+    stores.holdFree!.complete();
+    stores.holdFree = null;
+    final claim = await pending;
+    expect(claim.profile, isNot(p1));
+    expect(settings.value.kovawebProfiles.active.values, isNot(contains(p1)));
+    expect(settings.value.kovawebProfiles.retired[p1]?.gate, isTrue);
     keeper.dispose();
     settings.dispose();
   });

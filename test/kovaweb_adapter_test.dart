@@ -4,6 +4,7 @@
 // nothing. Not an Android WebView: real TLS, real profiles and the native execution order
 // are not checked here (RESULT_FIX4 실기기 ①~⑧).
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -452,4 +453,51 @@ void main() {
       expect(keeper.profileOf(pinA), isNull);
     },
   );
+
+  // fix5 (비서실장님 c955f94 종합 검토 (1)) — 회귀 시험, 고치기 전에 먼저 넣음
+  test('(1) native adapter source: without MULTI_PROFILE, names, clear and '
+      'delete answer unsupported - never absent or an empty list (a check '
+      'of the Kotlin source; this repository has no Kotlin test runner)', () {
+    final source = File(
+      'android/app/src/main/kotlin/io/kova/kovalink/KovawebProfilePlugin.kt',
+    ).readAsStringSync();
+    String body(String fun) {
+      final start = source.indexOf('private fun $fun(');
+      expect(start, isNot(-1), reason: fun);
+      final end = source.indexOf('private ', start + 1);
+      return source.substring(start, end == -1 ? source.length : end);
+    }
+
+    final names = body('names');
+    expect(names, isNot(contains('emptyList')));
+    expect(names, contains('result.success(UNSUPPORTED)'));
+    for (final fun in ['clear', 'delete']) {
+      final text = body(fun);
+      const guard =
+          '!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {';
+      final at = text.indexOf(guard);
+      expect(at, isNot(-1), reason: fun);
+      final branch = text.substring(at, text.indexOf('}', at + guard.length));
+      expect(branch, contains('result.success(UNSUPPORTED)'), reason: fun);
+      expect(branch, isNot(contains('"absent"')), reason: fun);
+    }
+    expect(source, contains('private const val UNSUPPORTED = "unsupported"'));
+  });
+
+  testWidgets('(1) the adapter reads the native \'unsupported\' as unknown - '
+      'names throws (never none), clear and delete answer unsupported', (
+    tester,
+  ) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel(KovawebAndroid.channelName);
+    messenger.setMockMethodCallHandler(channel, (call) async => 'unsupported');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const android = KovawebAndroid();
+    final profile = 'kovaweb-${'a' * 32}';
+    await expectLater(android.names(), throwsA(isA<Error>()));
+    expect(await android.clear(profile), KovawebClear.unsupported);
+    // by name: this file also compiles against c955f94 (the red run)
+    expect((await android.delete(profile)).name, 'unsupported');
+  });
 }

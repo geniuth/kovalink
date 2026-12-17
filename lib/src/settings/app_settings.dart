@@ -143,8 +143,10 @@ class AppSettings {
       clearRegisteredComma: rest.isEmpty,
       otherCommas: rest.skip(1).toList(),
       // kovalink_webtab_fix4: its kovaweb profile is retired in this very
-      // write - never bound again; a new registration gets a new one
-      kovawebProfiles: kovawebProfiles.retiring(comma.pin.hex, gate: true),
+      // write - never bound again; a new registration gets a new one.
+      // fix5 (비서실장님 c955f94 검토 (3)): its profiles retired before (an
+      // A->B->A rotation) are gated too, so none opens again uncleaned
+      kovawebProfiles: kovawebProfiles.retiringAll(comma.pin.hex),
     );
   }
 

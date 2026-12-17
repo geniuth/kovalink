@@ -41,6 +41,10 @@ import java.lang.ref.WeakReference
 /// delete: ProfileStore.deleteProfile; 'in_use' when a view lives or this
 /// process loaded it (Dart tries again on a later run). Its true is
 /// 'accepted', not a finished deletion on the disk.
+/// No MULTI_PROFILE now (fix5, 비서실장님 c955f94 검토 (1)): names, clear
+/// and delete answer 'unsupported' - never 'absent' or an empty list. Not
+/// supported now is no proof that a profile made while it was supported
+/// (another WebView version, an earlier run) is not on the disk.
 class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var binding: FlutterPlugin.FlutterPluginBinding? = null
     private var channel: MethodChannel? = null
@@ -188,7 +192,8 @@ class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             result.success(ProfileStore.getInstance().allProfileNames.filter { PROFILE.matches(it) })
         } else {
-            result.success(emptyList<String>())
+            // cannot list them now: unknown, not "none"
+            result.success(UNSUPPORTED)
         }
     }
 
@@ -197,8 +202,8 @@ class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         if (name == null) {
             result.error("bad_profile", null, null)
         } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            // no profile can have been made on this WebView
-            result.success("absent")
+            // unknown: a profile made while it was supported may be there
+            result.success(UNSUPPORTED)
         } else if (live(name) > 0) {
             result.success("busy")
         } else if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) {
@@ -220,7 +225,7 @@ class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
         } else {
             // only deleteProfile in a later run (DESIGN_FIX4 3절)
-            result.success("unsupported")
+            result.success(UNSUPPORTED)
         }
     }
 
@@ -229,7 +234,8 @@ class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         if (name == null) {
             result.error("bad_profile", null, null)
         } else if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
-            result.success("absent")
+            // unknown, nothing deleted: stays 삭제 대기 on the Dart side
+            result.success(UNSUPPORTED)
         } else if (live(name) > 0) {
             result.error("in_use", null, null)
         } else {
@@ -249,6 +255,7 @@ class KovawebProfilePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     companion object {
         const val CHANNEL = "io.kova.kovalink/kovaweb_profile"
+        private const val UNSUPPORTED = "unsupported"
         private val PROFILE = Regex("^kovaweb-[0-9a-f]{32}$")
 
         // answers before the Dart side's 5 s close timeout

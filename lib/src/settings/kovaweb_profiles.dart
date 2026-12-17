@@ -61,6 +61,10 @@ class KovawebRetired {
         cleared: cleared ?? this.cleared,
       );
 
+  /// The same record, now also waited for by a new registration of [pin].
+  KovawebRetired gated() =>
+      KovawebRetired(pin: pin, state: state, gate: true, cleared: cleared);
+
   Map<String, Object?> toJson() => {
     'pin': ?pin,
     'state': state.name,
@@ -135,6 +139,21 @@ class KovawebProfileTable {
   KovawebProfileTable retiringUnknown(String name) => knows(name)
       ? this
       : _with(retired: {...retired, name: const KovawebRetired()});
+
+  /// [pin]'s registration was removed: its active profile is retired and
+  /// every profile of [pin] retired before (an A->B->A rotation, a
+  /// collision) is gated too - a new registration of [pin] opens only once
+  /// each is settled (비서실장님 c955f94 검토 (3)).
+  KovawebProfileTable retiringAll(String pin) {
+    final next = retiring(pin, gate: true);
+    if (!next.retired.values.any((r) => r.pin == pin && !r.gate)) return next;
+    return next._with(
+      retired: {
+        for (final MapEntry(key: name, value: record) in next.retired.entries)
+          name: record.pin == pin && !record.gate ? record.gated() : record,
+      },
+    );
+  }
 
   KovawebProfileTable withRetired(String name, KovawebRetired record) =>
       retired.containsKey(name)

@@ -145,8 +145,9 @@ enum KovawebClear {
   /// A view bound to it in this process is still alive: nothing touched.
   busy,
 
-  /// This WebView has no DELETE_BROWSING_DATA: nothing touched (the profile
-  /// goes with deleteProfile in a later run).
+  /// This WebView has no DELETE_BROWSING_DATA, or no MULTI_PROFILE now:
+  /// nothing touched and nothing known about the profile's data (one made
+  /// while it was supported may still be on the disk - c955f94 검토 (1)).
   unsupported,
 }
 
@@ -161,6 +162,11 @@ enum KovawebDelete {
 
   /// A view of it lives, or this process has loaded it: a later run.
   inUse,
+
+  /// This WebView has no MULTI_PROFILE now: nothing deleted and nothing
+  /// known - not 'absent' (a profile made while it was supported may still be
+  /// on the disk; c955f94 검토 (1)). It stays 재사용 금지·삭제 대기.
+  unsupported,
 }
 
 /// The per-comma web storages (Android WebView profiles).
@@ -169,6 +175,8 @@ abstract interface class KovawebStores {
   Future<bool> isFree(String profile);
 
   /// The kovaweb profiles on the device (ProfileStore.getAllProfileNames).
+  /// Throws when the device cannot tell now (no MULTI_PROFILE) - that is
+  /// never an empty list (c955f94 검토 (1)).
   Future<List<String>> names();
 
   Future<KovawebClear> clear(String profile);
@@ -248,9 +256,13 @@ class KovawebAndroid implements KovawebStores {
 
   @override
   Future<List<String>> names() async {
-    final answer = await channel.invokeMethod<List<Object?>>('names');
+    final answer = await channel.invokeMethod<Object?>('names');
+    if (answer is! List) {
+      // 'unsupported' (no MULTI_PROFILE now): unknown, not "none"
+      throw StateError('kovaweb profile names: $answer');
+    }
     return [
-      for (final name in answer ?? const <Object?>[])
+      for (final name in answer)
         if (name is String) name,
     ];
   }
@@ -283,6 +295,7 @@ class KovawebAndroid implements KovawebStores {
     return switch (answer) {
       'deleted' => KovawebDelete.accepted,
       'absent' => KovawebDelete.absent,
+      'unsupported' => KovawebDelete.unsupported,
       _ => throw StateError('kovaweb profile delete: $answer'),
     };
   }
@@ -377,6 +390,9 @@ class KovawebCookieKeeper extends ChangeNotifier {
   bool _watching = false;
   bool _disposed = false;
   Set<String>? _registered;
+  // bumped whenever a comma is registered or unregistered (see [watch]); a
+  // claim pass that saw another number hands out nothing (c955f94 검토 (3))
+  final _epochs = <String, int>{};
   final _open = <KovawebSurface, String>{};
   final _closing = <String, List<Future<void>>>{};
   final _closed = Expando<Future<void>>();
@@ -437,7 +453,9 @@ class KovawebCookieKeeper extends ChangeNotifier {
   /// [pin]'s own profile: the one written down unless an old view of it may
   /// still be alive, else a new one written down first. A removed
   /// registration of the same comma must be settled before
-  /// ([KovawebProblem.cookiesNotCleared] otherwise).
+  /// ([KovawebProblem.cookiesNotCleared] otherwise). A pass that outlives the
+  /// registration it began with (removed, or registered anew, while it
+  /// waited) hands out nothing and starts over (c955f94 검토 (3)).
   Future<KovawebClaim> claim(GatewayPin pin) async {
     // a running load first: the table is the store's, not the defaults
     final loading = _settings.loading;
@@ -452,43 +470,73 @@ class KovawebCookieKeeper extends ChangeNotifier {
         _swept = true;
         await _sweep(stores);
       }
-      final hex = pin.hex;
-      // 1. this comma's retirements: written down; a removed registration's
-      // profile settled
-      for (final MapEntry(key: name, value: record)
-          in _table.retired.entries.toList()) {
-        if (record.pin != hex) continue;
-        if (!_durable.retired.containsKey(name) && !await _save(_table)) {
-          return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
-        }
-        if (record.gate && !await _settle(stores, name)) {
-          return const KovawebClaim.refused(KovawebProblem.cookiesNotCleared);
-        }
+      for (var pass = 0; pass < claimPasses && !_disposed; pass++) {
+        final claim = await _claimOnce(stores, pin);
+        if (claim != null) return claim;
       }
-      // 2. its own profile, unless an old view of it may still be alive
-      if (profileOf(pin) case final name?) {
-        if (await _free(stores, name)) {
-          return KovawebClaim.profile(
-            name,
-            fresh: _table.unbound.contains(name),
-          );
-        }
-        // A->B->A with the old A view alive or of unknown end: that profile
-        // is neither reused nor cleared now; the comma gets a new one
-        if (!await _save(_table.retiring(hex, gate: false))) {
-          return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
-        }
-        _notifyActive();
+      return const KovawebClaim.refused(KovawebProblem.profileFailed);
+    });
+  }
+
+  /// How often [claim] starts over when the registration moves under it.
+  static const claimPasses = 3;
+
+  int _epochOf(String hex) => _epochs[hex] ?? 0;
+  bool _isRegistered(String hex) => _pins(_settings.value).contains(hex);
+
+  /// One pass of [claim]; null when the registration of [pin] moved while
+  /// it waited - then nothing of this pass is handed out.
+  Future<KovawebClaim?> _claimOnce(KovawebStores stores, GatewayPin pin) async {
+    final hex = pin.hex;
+    final epoch = _epochOf(hex);
+    final registered = _isRegistered(hex);
+    bool moved() =>
+        _disposed || _epochOf(hex) != epoch || _isRegistered(hex) != registered;
+    // 1. this comma's retirements: written down; a removed registration's
+    // profiles settled
+    for (final name in _table.retired.keys.toList()) {
+      final record = _table.retired[name];
+      if (record == null || record.pin != hex) continue;
+      if (!_durable.retired.containsKey(name) && !await _save(_table)) {
+        return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
       }
-      // 3. a new one, written down before its first use
-      final name = _newName();
-      if (!await _save(_table.withActive(hex, name)) ||
-          profileOf(pin) != name) {
+      if (moved()) return null;
+      // as it is now: a removal may have gated it meanwhile
+      final now = _table.retired[name] ?? record;
+      if (now.gate && !await _settle(stores, name)) {
+        return moved()
+            ? null
+            : const KovawebClaim.refused(KovawebProblem.cookiesNotCleared);
+      }
+      if (moved()) return null;
+    }
+    // 2. its own profile, unless an old view of it may still be alive
+    if (profileOf(pin) case final name?) {
+      final free = await _free(stores, name);
+      // the registration or the table may have moved while that was asked:
+      // a retired name is never handed out
+      if (moved() || profileOf(pin) != name) return null;
+      if (free) {
+        return KovawebClaim.profile(name, fresh: _table.unbound.contains(name));
+      }
+      // A->B->A with the old A view alive or of unknown end: that profile
+      // is neither reused nor cleared now; the comma gets a new one
+      if (!await _save(_table.retiring(hex, gate: false))) {
         return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
       }
       _notifyActive();
-      return KovawebClaim.profile(name, fresh: true);
-    });
+      // a removal while that was written: no new active one from this pass
+      if (moved()) return null;
+    }
+    // 3. a new one, written down before its first use
+    final name = _newName();
+    final saved = await _save(_table.withActive(hex, name));
+    if (moved()) return null;
+    if (!saved || profileOf(pin) != name) {
+      return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
+    }
+    _notifyActive();
+    return KovawebClaim.profile(name, fresh: true);
   }
 
   /// Watches the registrations: a removed one retires its comma's profile.
@@ -515,9 +563,16 @@ class KovawebCookieKeeper extends ChangeNotifier {
     final now = _pins(value);
     final before = _registered ?? now;
     _registered = now;
+    // a claim pass that began before this hands out nothing
+    for (final pin in before.difference(now).union(now.difference(before))) {
+      _epochs[pin] = _epochOf(pin) + 1;
+    }
     for (final pin in before.difference(now)) {
-      if (value.kovawebProfiles.active[pin] == null) continue;
-      unawaited(_serial(() => _save(_table.retiring(pin, gate: true))));
+      // its active profile and the ones already retired (an A->B->A
+      // rotation) all wait for their cleanup now (c955f94 검토 (3))
+      final table = value.kovawebProfiles;
+      if (table.retiringAll(pin) == table) continue;
+      unawaited(_serial(() => _save(_table.retiringAll(pin))));
     }
     // a removed registration's profile: written down, then settled now
     // where nothing may still use it (else by a claim or on a later run)
@@ -599,16 +654,22 @@ class KovawebCookieKeeper extends ChangeNotifier {
 
   /// A removed registration's [profile] (in the serial queue): settled when
   /// its deletion is accepted (or it is not listed) or its data cleared -
-  /// never while a view of it may be alive. True once settled.
+  /// never while a view of it may be alive, and only for a retirement that
+  /// is in the store (c955f94 검토 (2)). True once settled and written down.
+  /// No MULTI_PROFILE now tells nothing about its data: it stays 재사용
+  /// 금지·삭제 대기 and its gate holds (c955f94 검토 (1)).
   Future<bool> _settle(KovawebStores stores, String profile) async {
+    if (_durable.retired[profile]?.settled == true) return true;
     var record = _table.retired[profile];
-    if (record == null || record.settled) return true;
+    if (record == null || !_durable.retired.containsKey(profile)) return false;
     if (!await _free(stores, profile)) return false;
     final deleted = await _delete(stores, profile);
     if (deleted == KovawebDelete.accepted) {
       record = record.copyWith(state: KovawebDeletion.accepted);
     } else if (deleted == KovawebDelete.absent) {
       record = record.copyWith(state: KovawebDeletion.gone);
+    } else if (deleted == KovawebDelete.unsupported) {
+      return false;
     } else {
       final cleared = await _clear(stores, profile);
       if (cleared == KovawebClear.cleared || cleared == KovawebClear.absent) {
@@ -616,13 +677,15 @@ class KovawebCookieKeeper extends ChangeNotifier {
       }
     }
     if (!record.settled) return false;
-    await _save(_table.withRetired(profile, record));
-    return true;
+    return _save(_table.withRetired(profile, record));
   }
 
   /// Once per keeper (its first claim): profiles on the device that the
-  /// table does not know are retired; retired ones are deleted before
-  /// anything here loads them (a later run for those in use).
+  /// table does not know are retired, and that is written down before
+  /// anything deletes them; only retirements in the store are deleted,
+  /// before anything here loads them (a later run for those in use). A device
+  /// that cannot list its profiles now (no MULTI_PROFILE) tells nothing: no
+  /// state moves (c955f94 검토 (1)(2)).
   Future<void> _sweep(KovawebStores stores) async {
     List<String>? listed;
     try {
@@ -630,18 +693,24 @@ class KovawebCookieKeeper extends ChangeNotifier {
     } on Object {
       listed = null;
     }
-    final unknown = [
-      for (final name in listed ?? const <String>[])
-        if (KovawebProfileTable.namePattern.hasMatch(name) &&
-            !_table.knows(name))
-          name,
-    ];
+    // 1. names the table does not know: retired, and written down first
+    var table = _table;
+    for (final name in listed ?? const <String>[]) {
+      if (KovawebProfileTable.namePattern.hasMatch(name) &&
+          !table.knows(name)) {
+        table = table.retiringUnknown(name);
+      }
+    }
+    final unwritten = table.retired.keys.any(
+      (name) => !_durable.retired.containsKey(name),
+    );
+    // not written down: nothing is deleted now (a later run lists it again)
+    if (unwritten && !await _save(table)) return;
+    // 2. only names the store has as retired
     final updates = <String, KovawebRetired>{};
-    final retired = {
-      ..._table.retired,
-      for (final name in unknown) name: const KovawebRetired(),
-    };
-    for (final MapEntry(key: name, value: record) in retired.entries) {
+    for (final name in _durable.retired.keys.toList()) {
+      final record = _table.retired[name];
+      if (record == null) continue;
       var next = record;
       if (record.state == KovawebDeletion.waiting &&
           await _free(stores, name)) {
@@ -651,6 +720,7 @@ class KovawebCookieKeeper extends ChangeNotifier {
         } else if (deleted == KovawebDelete.absent) {
           next = next.copyWith(state: KovawebDeletion.gone);
         }
+        // in use, unsupported or no answer: stays 삭제 대기
       } else if (record.state == KovawebDeletion.accepted &&
           listed != null &&
           !listed.contains(name)) {
@@ -658,15 +728,12 @@ class KovawebCookieKeeper extends ChangeNotifier {
       }
       if (!identical(next, record)) updates[name] = next;
     }
-    if (unknown.isEmpty && updates.isEmpty) return;
-    var table = _table;
-    for (final name in unknown) {
-      table = table.retiringUnknown(name);
-    }
+    if (updates.isEmpty) return;
+    var after = _table;
     for (final MapEntry(key: name, value: record) in updates.entries) {
-      table = table.withRetired(name, record);
+      after = after.withRetired(name, record);
     }
-    await _save(table);
+    await _save(after);
   }
 
   String _newName() {
