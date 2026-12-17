@@ -659,13 +659,17 @@ class _ConnectionCard extends StatelessWidget {
                             TextButton(
                               key: const ValueKey('settings-open-connect'),
                               onPressed: open,
+                              // Flexible: large text wraps instead of
+                              // overflowing a narrow card.
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    '장치 연결 관리',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                  Flexible(
+                                    child: Text(
+                                      '장치 연결 관리',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                   Icon(Icons.chevron_right_rounded, size: 20),
@@ -849,6 +853,30 @@ class _Choice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = options.firstWhere((option) => option.$1 == value).$2;
     final description = this.description;
+    const valueStyle = TextStyle(
+      color: KovaTheme.accentText,
+      fontWeight: FontWeight.w700,
+    );
+    // Large text: the value goes under the label (as before 12/17) so the
+    // label keeps the row's width; otherwise it sits on the right.
+    if (MediaQuery.textScalerOf(context).scale(10) > 15) {
+      return ListTile(
+        title: Text(label),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(current, style: valueStyle),
+            if (description != null) Text(description),
+          ],
+        ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: KovaTheme.accentText,
+        ),
+        onTap: () => _choose(context),
+      );
+    }
     return ListTile(
       title: Text(label),
       subtitle: description == null ? null : Text(description),
@@ -861,10 +889,7 @@ class _Choice<T> extends StatelessWidget {
               current,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: KovaTheme.accentText,
-                fontWeight: FontWeight.w700,
-              ),
+              style: valueStyle,
             ),
           ),
           const Icon(Icons.chevron_right_rounded, color: KovaTheme.accentText),

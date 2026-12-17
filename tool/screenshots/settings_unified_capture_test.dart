@@ -34,9 +34,7 @@ void main() {
         settings: settings,
         tokens: MemoryCommaTokenStore(),
       );
-      addTearDown(gateway.dispose);
-      addTearDown(settings.dispose);
-      addTearDown(link.dispose);
+      // Disposed after the tree is gone (end of the test), not by tear-down.
       await tester.runAsync(
         () => settings.update(
           (s) => s.copyWith(
@@ -75,12 +73,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await saveBoundary(tester, boundary, '${name}_app_0');
-      final list = find.byType(Scrollable).last;
-      for (var page = 1; page <= 6; page++) {
-        await tester.drag(list, Offset(0, -(size.height - 200)));
-        await tester.pumpAndSettle();
-        await saveBoundary(tester, boundary, '${name}_app_$page');
-      }
+      // The choice sheet first, while 속도 단위 is still near the top.
       final unit = find.byKey(const ValueKey('setting-unit'));
       await tester.ensureVisible(unit);
       await tester.pumpAndSettle();
@@ -89,6 +82,16 @@ void main() {
       await saveBoundary(tester, boundary, '${name}_sheet');
       await tester.tapAt(const Offset(8, 8));
       await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, 4000));
+      await tester.pumpAndSettle();
+      for (var page = 1; page <= 6; page++) {
+        await tester.drag(
+          find.byType(ListView),
+          Offset(0, -(size.height - 200)),
+        );
+        await tester.pumpAndSettle();
+        await saveBoundary(tester, boundary, '${name}_app_$page');
+      }
       for (final (label, shot) in [
         ('kovapilot', 'kovapilot'),
         ('설치 안내', 'install'),
@@ -101,6 +104,9 @@ void main() {
       }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
+      link.dispose();
+      gateway.dispose();
+      settings.dispose();
     });
   }
 }
