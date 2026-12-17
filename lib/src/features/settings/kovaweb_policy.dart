@@ -177,6 +177,9 @@ enum KovawebProblem {
   /// The previous comma's web login could not be removed.
   cookiesNotCleared,
 
+  /// Cannot prove the previous surface has stopped using the cookie jar.
+  isolationUnavailable,
+
   /// No web view on this device.
   unsupported,
 }
@@ -206,6 +209,8 @@ abstract final class KovawebText {
     KovawebProblem.timeout => '콤마 설정 웹이 답하지 않아요. 콤마와 같은 Wi-Fi인지 확인해 주세요.',
     KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
     KovawebProblem.cookiesNotCleared => '이전 콤마의 웹 로그인 정보를 지우지 못해 열지 않았어요.',
+    KovawebProblem.isolationUnavailable =>
+      '이 앱 버전에서는 이전 웹 연결의 안전한 종료를 확인할 수 없어 설정 웹을 열지 않았어요.',
     KovawebProblem.unsupported => '이 기기에서는 앱 안에서 콤마 설정 웹을 열 수 없어요.',
   };
 }

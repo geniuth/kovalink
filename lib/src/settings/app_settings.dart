@@ -458,8 +458,22 @@ class SettingsController extends ChangeNotifier {
     final next = change(_value);
     if (next == _value) return _pending;
     _value = next;
+    final written = _write(next.toJson());
     notifyListeners();
-    return _write(next.toJson());
+    return written.then<void>((_) {});
+  }
+
+  /// Unlike ordinary UI preferences, cookie ownership authorizes reuse of a
+  /// shared native store. Force a write even after a failed same-value write;
+  /// report the result of this exact queued snapshot (not storageError).
+  Future<bool> persistCookieOwner(String? hex) {
+    final next = hex == null
+        ? _value.copyWith(clearKovawebCookiePin: true)
+        : _value.copyWith(kovawebCookiePin: hex);
+    _value = next;
+    final result = _write(next.toJson());
+    notifyListeners();
+    return result;
   }
 
   /// Local presentation preference; independent of catalog availability.
@@ -473,17 +487,20 @@ class SettingsController extends ChangeNotifier {
     return s.copyWith(favoriteSettingKeys: keys);
   });
 
-  Future<void> _write(Map<String, dynamic> snapshot) {
-    _pending = _pending.then((_) async {
+  Future<bool> _write(Map<String, dynamic> snapshot) {
+    final written = _pending.then((_) async {
       try {
         await store.write(snapshot);
         storageError = null;
+        return true;
       } on Object {
         storageError = '설정을 저장하지 못했어요. 다시 바꿔 주세요.';
         notifyListeners();
+        return false;
       }
     });
-    return _pending;
+    _pending = written.then<void>((_) {});
+    return written;
   }
 
   /// A device at [host]:[port] was connected: remember it. The settings,

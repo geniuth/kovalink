@@ -27,6 +27,8 @@ import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 
+import 'package:webview_flutter/webview_flutter.dart' show WebViewPlatform;
+
 import 'support/fake_kova_gateway.dart';
 import 'support/fake_wifi_gateway.dart';
 
@@ -56,16 +58,37 @@ class FakeSurface implements KovawebSurface {
   Widget build(BuildContext context) =>
       SizedBox.expand(key: ValueKey('fake-web-${host.target.host}'));
 
+  Completer<void>? initGate;
+  Completer<void>? closeGate;
+  bool failLoad = false;
+  @override
+  Future<void> initialize() async {
+    await initGate?.future;
+  }
+
   @override
   Future<void> load() async {
+    if (failLoad) throw StateError('load failed');
     loads++;
     log.add('load ${host.target.origin}');
   }
 
   @override
-  void dispose() {
+  Future<void> close() async {
     disposed = true;
     log.add('dispose ${host.target.host}');
+    await closeGate?.future;
+  }
+}
+
+class UnisolatedPlatform extends WebViewPlatform {}
+
+class FaultStore extends MemorySettingsStore {
+  bool Function(Map<String, dynamic>)? reject;
+  @override
+  Future<void> write(Map<String, dynamic> json) async {
+    if (reject?.call(json) == true) throw StateError('disk full');
+    await super.write(json);
   }
 }
 
@@ -103,8 +126,10 @@ class Harness {
   final target = ValueNotifier<KovawebTarget?>(null);
   int attempts = 0;
 
+  void Function(FakeSurface)? configure;
   KovawebSurface surface(KovawebSurfaceHost host) {
     final made = FakeSurface(host, log);
+    configure?.call(made);
     surfaces.add(made);
     return made;
   }
@@ -134,6 +159,232 @@ void main() {
   // another comma on the same address (a hotspot hands out the same IP)
   final targetSameIp = KovawebTarget(host: '192.168.0.5', pin: pinB);
   String problem(KovawebProblem p) => KovawebText.problem(p);
+
+  testWidgets(
+    'current platform factory refuses first request and does not touch shared cookies',
+    (tester) async {
+      final h = Harness()..target.value = targetA;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: KovawebTab(
+              target: h.target,
+              cookies: h.keeper,
+              surfaceFactory: kovawebFactoryFor(UnisolatedPlatform()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.text(problem(KovawebProblem.isolationUnavailable)),
+        findsOneWidget,
+      );
+      expect(h.cookies.clears, 0);
+      expect(h.keeper.owner, isNull);
+      await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+      await tester.pump();
+      expect(
+        find.text(problem(KovawebProblem.isolationUnavailable)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'close receipt gates cookie clear and load across route recreation',
+    (tester) async {
+      final gate = Completer<void>();
+      final h = Harness()..target.value = targetA;
+      await tester.pumpWidget(h.app());
+      await tester.pump();
+      final old = h.surfaces.single..closeGate = gate;
+      await tester.pumpWidget(const SizedBox());
+      h.target.value = targetSameIp;
+      await tester.pumpWidget(h.app());
+      await tester.pump();
+      old.tlsError(targetA.host, derA);
+      expect(
+        [old.cancels, old.proceeds, h.cookies.clears, h.loads],
+        [1, 0, 1, 1],
+      );
+      gate.complete();
+      await tester.pump();
+      expect([h.cookies.clears, h.loads], [2, 2]);
+    },
+  );
+
+  testWidgets('failed close blocks clears, new requests and retries', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final h = Harness()..target.value = targetA;
+    await tester.pumpWidget(h.app());
+    await tester.pump();
+    h.surfaces.single.closeGate = gate;
+    h.target.value = targetSameIp;
+    await tester.pump();
+    gate.completeError(StateError('not isolated'));
+    await tester.pump();
+    expect(
+      find.text(problem(KovawebProblem.isolationUnavailable)),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+    await tester.pump();
+    expect([h.cookies.clears, h.loads], [1, 1]);
+  });
+
+  testWidgets('awaits setup, catches setup and load failures, retries', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    final h = Harness()
+      ..target.value = targetA
+      ..configure = (s) {
+        s.initGate = gate;
+      };
+    await tester.pumpWidget(h.app());
+    await tester.pump();
+    expect(h.loads, 0);
+    gate.completeError(StateError('delegate'));
+    await tester.pump();
+    expect(h.surfaces.single.disposed, isTrue);
+    expect(h.loads, 0);
+    expect(find.text(problem(KovawebProblem.unreachable)), findsOneWidget);
+    h.configure = (s) {
+      s.failLoad = true;
+    };
+    await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+    await tester.pump();
+    expect(h.surfaces.last.disposed, isTrue);
+    expect(tester.takeException(), isNull);
+    h.configure = null;
+    await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+    await tester.pump();
+    expect(h.loads, 1);
+  });
+
+  testWidgets('stale initialization cannot start an old load', (tester) async {
+    final gate = Completer<void>();
+    final h = Harness()
+      ..target.value = targetA
+      ..configure = (s) {
+        s.initGate = gate;
+      };
+    await tester.pumpWidget(h.app());
+    await tester.pump();
+    final old = h.surfaces.single;
+    h.configure = null;
+    h.target.value = targetSameIp;
+    await tester.pump();
+    gate.complete();
+    await tester.pump();
+    expect(old.loads, 0);
+    expect(h.loads, 1);
+  });
+
+  test(
+    'tombstone or owner write failure cannot authorize a request, even after restart',
+    () async {
+      final store = FaultStore();
+      final settings = SettingsController(store: store);
+      final cookies = FakeCookies([]);
+      final k = KovawebCookieKeeper(settings: settings, cookies: cookies);
+      expect(await k.claim(pinA), isTrue);
+      store.reject = (snapshot) => snapshot['kovawebCookiePin'] == null;
+      expect(await k.claim(pinB), isFalse);
+      expect(k.owner, isNull);
+      expect(cookies.clears, 1);
+      expect(store.data?['kovawebCookiePin'], pinA.hex);
+      store.reject = (snapshot) => snapshot['kovawebCookiePin'] == pinB.hex;
+      expect(await k.claim(pinB), isFalse);
+      expect(k.owner, isNull);
+      expect(cookies.clears, 2);
+      expect(store.data?['kovawebCookiePin'], isNull);
+      // Even an interrupted old-version handoff that left A on disk is untrusted.
+      store.data!['kovawebCookiePin'] = pinA.hex;
+      final again = SettingsController(store: store);
+      await again.load();
+      final fresh = KovawebCookieKeeper(settings: again, cookies: cookies);
+      cookies.fail = true;
+      expect(await fresh.claim(pinA), isFalse);
+      expect(fresh.owner, isNull);
+      cookies.fail = false;
+      expect(await fresh.claim(pinA), isTrue);
+      expect(cookies.clears, 4);
+      again.dispose();
+      settings.dispose();
+    },
+  );
+
+  testWidgets(
+    'expired close deadline stays blocked even after late completion',
+    (tester) async {
+      final gate = Completer<void>();
+      final h = Harness()..target.value = targetA;
+      await tester.pumpWidget(h.app());
+      await tester.pump();
+      h.surfaces.single.closeGate = gate;
+      h.target.value = targetSameIp;
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 6));
+      expect(
+        find.text(problem(KovawebProblem.isolationUnavailable)),
+        findsOneWidget,
+      );
+      gate.complete();
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
+      await tester.pump();
+      expect([h.cookies.clears, h.loads], [1, 1]);
+    },
+  );
+
+  testWidgets(
+    'B owner write failure creates no B request; fresh A clears a durable unknown marker',
+    (tester) async {
+      final store = FaultStore();
+      final settings = SettingsController(store: store);
+      final h = Harness()..target.value = targetA;
+      final keeper = KovawebCookieKeeper(
+        settings: settings,
+        cookies: h.cookies,
+      );
+      Widget app(KovawebCookieKeeper jar) => MaterialApp(
+        home: Scaffold(
+          body: KovawebTab(
+            target: h.target,
+            cookies: jar,
+            surfaceFactory: h.surface,
+          ),
+        ),
+      );
+      await tester.pumpWidget(app(keeper));
+      await tester.pump();
+      expect(h.loads, 1);
+      store.reject = (snapshot) => snapshot['kovawebCookiePin'] == pinB.hex;
+      h.target.value = targetSameIp;
+      await tester.pump();
+      expect(h.loads, 1);
+      expect(h.surfaces, hasLength(1));
+      expect(store.data?['kovawebCookiePin'], isNull);
+      expect(
+        find.text(problem(KovawebProblem.cookiesNotCleared)),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      final again = SettingsController(store: store);
+      await again.load();
+      final fresh = KovawebCookieKeeper(settings: again, cookies: h.cookies);
+      h.target.value = targetA;
+      h.log.clear();
+      await tester.pumpWidget(app(fresh));
+      await tester.pump();
+      expect(h.log, ['clear', 'cleared', 'load https://192.168.0.5:8085/']);
+    },
+  );
 
   testWidgets('an address and a pin: kovaweb itself, from the first request', (
     tester,
@@ -294,7 +545,7 @@ void main() {
       find.text(problem(KovawebProblem.cookiesNotCleared)),
       findsOneWidget,
     );
-    expect(h.keeper.owner, pinA);
+    expect(h.keeper.owner, isNull);
     h.cookies.fail = false;
     h.log.clear();
     await tester.tap(find.byKey(const ValueKey('kovaweb-try')));
@@ -373,7 +624,7 @@ void main() {
   });
 
   test('removing the registration of the comma whose cookies are kept clears '
-      'them; the pin is kept across a restart', () async {
+      'them; a persisted pin alone never authorizes a restart', () async {
     final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
     final commaB = RegisteredComma(pin: pinB, host: '192.168.0.6');
     final store = MemorySettingsStore();
@@ -391,20 +642,20 @@ void main() {
     expect(await keeper.claim(pinA), isTrue);
     expect(cookies.clears, 1);
 
-    // a restart: the same comma opens straight away, another clears first
+    // Even after a successful write, restart must not trust a legacy marker.
     final again = SettingsController(store: store);
     await again.load();
     expect(again.value.kovawebCookiePin, pinA.hex);
     final restarted = KovawebCookieKeeper(settings: again, cookies: cookies);
     expect(await restarted.claim(pinA), isTrue);
-    expect(cookies.clears, 1);
+    expect(cookies.clears, 2);
 
     await settings.update((s) => s.withoutComma(commaB));
     await pumpEventQueue();
-    expect(cookies.clears, 1);
+    expect(cookies.clears, 2);
     await settings.update((s) => s.withoutComma(commaA));
     await pumpEventQueue();
-    expect(cookies.clears, 2);
+    expect(cookies.clears, 3);
     expect(settings.value.kovawebCookiePin, isNull);
     keeper.dispose();
     settings.dispose();

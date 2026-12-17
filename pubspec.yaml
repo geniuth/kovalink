@@ -55,6 +55,8 @@ dependencies:
   webview_flutter_wkwebview: ^3.26.2
 
 dev_dependencies:
+  # Record production WebView adapter calls without a native engine.
+  webview_flutter_platform_interface: ^2.15.1
   flutter_test:
     sdk: flutter
 

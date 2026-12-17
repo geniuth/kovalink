@@ -23,7 +23,7 @@
 // 엄격한 핀보다 약함. Android 는 오류 때만 불리고 승인이 캐시될 수 있음(지우는 공개 API 없음).
 //
 // Cookies: the web view's cookie store belongs to one comma (its pin, in the
-// app settings). Before another comma's kovaweb opens - another pin, even at
+// app settings; never trusted on its own on fresh start). Before another comma's kovaweb opens - another pin, even at
 // the same IP - the store is cleared and nothing is requested until that has
 // finished; when clearing fails nothing opens. Removing the registration of
 // that comma clears it too ([KovawebCookieKeeper]).
@@ -75,11 +75,12 @@ abstract interface class KovawebSurfaceHost {
 abstract class KovawebSurface {
   Widget build(BuildContext context);
 
-  /// Starts loading the target's origin.
+  /// Installs all restrictions and callbacks before any network request.
+  Future<void> initialize();
   Future<void> load();
 
-  /// The view goes away: nothing it reports counts any more.
-  void dispose();
+  /// Completes only once this surface can no longer use the cookie store.
+  Future<void> close();
 }
 
 typedef KovawebSurfaceFactory =
@@ -94,7 +95,22 @@ abstract interface class KovawebCookies {
 /// The platform's web view (webview_flutter), or null where there is none
 /// (e.g. under `flutter test`).
 KovawebSurfaceFactory? defaultKovawebSurfaceFactory() =>
-    WebViewPlatform.instance == null ? null : WebViewKovawebSurface.new;
+    kovawebFactoryFor(WebViewPlatform.instance);
+
+@visibleForTesting
+KovawebSurfaceFactory? kovawebFactoryFor(WebViewPlatform? platform) =>
+    platform == null ? null : _noIsolatedSurface;
+
+// The pinned public Android/WK controllers expose neither an acknowledged
+// destroy/drain nor a per-view isolated cookie profile. Do not create even
+// the first native surface: its old page could still issue requests on a
+// reused IP after the user switches. Removing a widget is not a receipt.
+KovawebSurface _noIsolatedSurface(KovawebSurfaceHost _) =>
+    throw const _IsolationUnavailable();
+
+class _IsolationUnavailable implements Exception {
+  const _IsolationUnavailable();
+}
 
 KovawebCookies? defaultKovawebCookies() =>
     WebViewPlatform.instance == null ? null : WebViewKovawebCookies();
@@ -107,37 +123,96 @@ class WebViewKovawebCookies implements KovawebCookies {
 
 /// Whose kovaweb cookies the web views keep (see the file comment).
 class KovawebCookieKeeper {
-  KovawebCookieKeeper({this.settings, this.cookies});
+  KovawebCookieKeeper({
+    this.settings,
+    this.cookies,
+    this.closeTimeout = const Duration(seconds: 5),
+  });
+  final Duration closeTimeout;
 
-  /// Where the owner's pin is kept; null keeps it for this run only.
+  /// Optional durable marker, never a source of authority after restart.
   final SettingsController? settings;
 
   /// Null: no web view here, nothing can be cleared (nothing opens).
   final KovawebCookies? cookies;
 
   GatewayPin? _owner;
+  GatewayPin? _claiming;
   Future<void> _pending = Future.value();
   Set<String>? _registered;
 
-  GatewayPin? get owner => settings == null
-      ? _owner
-      : GatewayPin.fromHex(settings!.value.kovawebCookiePin);
+  // Never trust a legacy/pre-crash disk marker by itself. Each fresh keeper
+  // must clear once. Even an unrelated later settings write that flushes a
+  // previously failed snapshot cannot authorize reuse on restart.
+  GatewayPin? get owner => _owner;
+  KovawebSurface? _active;
+  bool _unsafe = false;
+  bool _revoked = false;
+  int _revision = 0;
+
+  bool permits(GatewayPin pin) =>
+      !_unsafe && !_revoked && (owner?.matches(pin) ?? false);
+
+  bool attach(KovawebSurface surface, GatewayPin pin) {
+    if (!permits(pin) || _active != null) return false;
+    _active = surface;
+    return true;
+  }
+
+  void retire(KovawebSurface surface) {
+    unawaited(_serial(() => _close(surface)));
+  }
+
+  Future<bool> _close(KovawebSurface surface) async {
+    if (!identical(_active, surface)) return !_unsafe;
+    try {
+      await surface.close().timeout(closeTimeout);
+      _active = null;
+      return true;
+    } on Object {
+      _unsafe = true;
+      return false;
+    }
+  }
+
+  bool get unsafe => _unsafe || _active != null;
 
   /// Makes the store [pin]'s: cleared first when it was another comma's or
   /// nobody's known. False when clearing failed - then open nothing.
-  Future<bool> claim(GatewayPin pin) => _serial(() async {
-    if (owner?.matches(pin) ?? false) return true;
-    if (!await _clear()) return false;
-    await _setOwner(pin);
-    return true;
-  });
+  Future<bool> claim(GatewayPin pin) {
+    final revision = _revision;
+    return _serial(() async {
+      if (unsafe || revision != _revision) return false;
+      _claiming = pin;
+      try {
+        if (!_revoked && (owner?.matches(pin) ?? false)) return true;
+        _owner = null;
+        if (!await _setOwner(null) ||
+            !await _clear() ||
+            !await _setOwner(pin)) {
+          return false;
+        }
+        if (revision != _revision) return false;
+        _owner = pin;
+        _revoked = false;
+        return true;
+      } finally {
+        _claiming = null;
+      }
+    });
+  }
 
   /// Clears the store (the owner's registration was removed).
-  Future<bool> release() => _serial(() async {
-    if (!await _clear()) return false;
-    await _setOwner(null);
-    return true;
-  });
+  Future<bool> release() {
+    _revision++;
+    _revoked = true;
+    _owner = null;
+    return _serial(() async {
+      final surface = _active;
+      if (_unsafe || (surface != null && !await _close(surface))) return false;
+      return await _setOwner(null) && await _clear();
+    });
+  }
 
   /// Watches the registrations: when the owner's is removed, [release].
   void watch() {
@@ -153,8 +228,10 @@ class KovawebCookieKeeper {
     final now = _pins(settings!.value);
     final before = _registered ?? now;
     _registered = now;
-    final owner = this.owner?.hex;
-    if (owner != null && before.contains(owner) && !now.contains(owner)) {
+    final removed = before.difference(now);
+    if (removed.contains(owner?.hex) ||
+        removed.contains(_claiming?.hex) ||
+        removed.contains(settings!.value.kovawebCookiePin)) {
       unawaited(release());
     }
   }
@@ -174,18 +251,8 @@ class KovawebCookieKeeper {
     }
   }
 
-  Future<void> _setOwner(GatewayPin? pin) async {
-    final settings = this.settings;
-    if (settings == null) {
-      _owner = pin;
-      return;
-    }
-    await settings.update(
-      (s) => pin == null
-          ? s.copyWith(clearKovawebCookiePin: true)
-          : s.copyWith(kovawebCookiePin: pin.hex),
-    );
-  }
+  Future<bool> _setOwner(GatewayPin? pin) async =>
+      await settings?.persistCookieOwner(pin?.hex) ?? true;
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _pending.then((_) => action());
@@ -327,7 +394,7 @@ class _KovawebTabState extends State<KovawebTab> {
     _timeout = null;
     final old = _surface;
     _surface = null;
-    old?.dispose();
+    if (old != null) widget.cookies.retire(old);
   }
 
   void _open(KovawebTarget target) {
@@ -352,20 +419,48 @@ class _KovawebTabState extends State<KovawebTab> {
   Future<void> _continue(int generation, KovawebTarget target) async {
     final factory = widget.surfaceFactory;
     if (factory == null) return;
+    if (factory == _noIsolatedSurface) {
+      // Allow initState to finish before reporting this fail-closed result.
+      await Future<void>.value();
+      if (_current(generation)) {
+        _fail(generation, KovawebProblem.isolationUnavailable);
+      }
+      return;
+    }
     // Another comma's cookies go before the first request to this one.
     final cleared = await widget.cookies.claim(target.pin);
     if (!_current(generation)) return;
     if (!cleared) {
-      _show(_Phase.failed, KovawebProblem.cookiesNotCleared);
+      _fail(
+        generation,
+        widget.cookies.unsafe
+            ? KovawebProblem.isolationUnavailable
+            : KovawebProblem.cookiesNotCleared,
+      );
       return;
     }
-    final surface = factory(_Host(this, generation, target));
-    _surface = surface;
-    _show(_Phase.loading, null);
-    _timeout = Timer(widget.loadTimeout, () {
-      _fail(generation, KovawebProblem.timeout);
-    });
-    unawaited(surface.load());
+    try {
+      final surface = factory(_Host(this, generation, target));
+      if (!widget.cookies.attach(surface, target.pin)) {
+        throw const _IsolationUnavailable();
+      }
+      _surface = surface;
+      _timeout = Timer(
+        widget.loadTimeout,
+        () => _fail(generation, KovawebProblem.timeout),
+      );
+      await surface.initialize();
+      if (!_current(generation)) return;
+      if (!widget.cookies.permits(target.pin)) {
+        throw const _IsolationUnavailable();
+      }
+      _show(_Phase.loading, null);
+      await surface.load();
+    } on _IsolationUnavailable {
+      _fail(generation, KovawebProblem.isolationUnavailable);
+    } on Object {
+      _fail(generation, KovawebProblem.unreachable);
+    }
   }
 
   void _show(_Phase phase, KovawebProblem? problem) {
@@ -518,7 +613,8 @@ class _Host implements KovawebSurfaceHost {
   final KovawebTarget target;
 
   @override
-  bool get isCurrent => _state._current(_generation);
+  bool get isCurrent =>
+      _state._current(_generation) && _state.widget.cookies.permits(target.pin);
 
   @override
   bool keeps(String url) => isCurrent && kovawebKeeps(target, url);
@@ -681,56 +777,61 @@ class _Problem extends StatelessWidget {
 
 /// The platform web view (webview_flutter 4.14: Android WebView, iOS
 /// WKWebView) for one target.
+// Kept for an adapter with an acknowledged isolation boundary; the default
+// factory above will not instantiate it on either current native backend.
 class WebViewKovawebSurface implements KovawebSurface {
-  WebViewKovawebSurface(this._host) {
-    final controller = WebViewController();
-    _controller = controller;
-    unawaited(controller.setJavaScriptMode(JavaScriptMode.unrestricted));
-    unawaited(
-      controller.setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) => _host.keeps(request.url)
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
-          onPageFinished: _host.finished,
-          onWebResourceError: (error) {
-            if (error.isForMainFrame != false) {
-              _host.failed(KovawebProblem.unreachable);
-            }
-          },
-          onHttpError: (error) {
-            final uri = error.request?.uri;
-            // the page itself, not one of its API calls
-            if (uri != null &&
-                kovawebKeeps(_host.target, uri.toString()) &&
-                (uri.path.isEmpty || uri.path == '/')) {
-              _host.failed(KovawebProblem.refused);
-            }
-          },
-          onSslAuthError: _onSslAuthError,
-        ),
-      ),
+  WebViewKovawebSurface(this._host);
+
+  @override
+  Future<void> initialize() async {
+    final controller = _controller;
+    // NavigationDelegate's convenience constructor does not wait for the
+    // individual platform registrations (including Android's synchronous
+    // navigation override flag). Await each platform operation explicitly.
+    final delegate = NavigationDelegate();
+    final policy = delegate.platform;
+    await policy.setOnNavigationRequest(
+      (request) => _host.keeps(request.url)
+          ? NavigationDecision.navigate
+          : NavigationDecision.prevent,
     );
-    unawaited(
-      controller.setOnJavaScriptConfirmDialog(
-        (request) => _host.confirm(request.message),
-      ),
+    await policy.setOnSSlAuthError((error) {
+      final pass = _tlsMatches(error, error.certificate?.data);
+      unawaited(pass ? error.proceed() : error.cancel());
+    });
+    await policy.setOnPageFinished(_host.finished);
+    await policy.setOnWebResourceError((error) {
+      if (error.isForMainFrame != false) {
+        _host.failed(KovawebProblem.unreachable);
+      }
+    });
+    await policy.setOnHttpError((error) {
+      final uri = error.request?.uri;
+      if (uri != null &&
+          kovawebKeeps(_host.target, uri.toString()) &&
+          (uri.path.isEmpty || uri.path == '/')) {
+        _host.failed(KovawebProblem.refused);
+      }
+    });
+    await controller.setNavigationDelegate(delegate);
+    await controller.setOnJavaScriptConfirmDialog(
+      (request) => _host.confirm(request.message),
     );
     final platform = controller.platform;
     if (platform is AndroidWebViewController) {
-      unawaited(platform.setAllowFileAccess(false));
-      unawaited(platform.setAllowContentAccess(false));
-      unawaited(platform.setGeolocationEnabled(false));
+      await platform.setAllowFileAccess(false);
+      await platform.setAllowContentAccess(false);
+      await platform.setGeolocationEnabled(false);
     }
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
   }
 
   final KovawebSurfaceHost _host;
-  late final WebViewController _controller;
+  late final WebViewController _controller = WebViewController();
 
   /// The TLS error of this very connection: its certificate and its
   /// address (Android: the URL; iOS: the protection space's host and port).
-  void _onSslAuthError(SslAuthError error) {
-    final platform = error.platform;
+  bool _tlsMatches(Object platform, List<int>? certificateDer) {
     String? scheme;
     String? host;
     int? port;
@@ -744,13 +845,12 @@ class WebViewKovawebSurface implements KovawebSurface {
       host = platform.host;
       port = platform.port;
     }
-    final pass = _host.passTls(
+    return _host.passTls(
       scheme: scheme,
       host: host,
       port: port,
-      certificateDer: error.certificate?.data,
+      certificateDer: certificateDer,
     );
-    unawaited(pass ? error.proceed() : error.cancel());
   }
 
   @override
@@ -760,5 +860,5 @@ class WebViewKovawebSurface implements KovawebSurface {
   Future<void> load() => _controller.loadRequest(_host.target.origin);
 
   @override
-  void dispose() {}
+  Future<void> close() async => throw const _IsolationUnavailable();
 }
