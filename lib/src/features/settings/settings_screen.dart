@@ -853,8 +853,10 @@ class _Choice<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final current = options.firstWhere((option) => option.$1 == value).$2;
     final description = this.description;
+    // Token body size: ListTile would draw a trailing value at labelSmall.
     const valueStyle = TextStyle(
       color: KovaTheme.accentText,
+      fontSize: 15,
       fontWeight: FontWeight.w700,
     );
     // Large text: the value goes under the label (as before 12/17) so the

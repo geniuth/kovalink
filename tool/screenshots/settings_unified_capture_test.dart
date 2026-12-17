@@ -73,9 +73,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       await saveBoundary(tester, boundary, '${name}_app_0');
-      // The choice sheet first, while 속도 단위 is still near the top.
+      // The choice sheet first. Large text and landscape push 속도 단위 past
+      // the first screen, so scroll the list (not the tab row) to it.
       final unit = find.byKey(const ValueKey('setting-unit'));
-      await tester.ensureVisible(unit);
+      await tester.scrollUntilVisible(
+        unit,
+        200,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(unit);
       await tester.pumpAndSettle();
