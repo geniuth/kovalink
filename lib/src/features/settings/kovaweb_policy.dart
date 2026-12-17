@@ -180,6 +180,11 @@ enum KovawebProblem {
   /// a new registration of it opens only after that.
   cookiesNotCleared,
 
+  /// This comma's registration changed (removed, or removed and registered
+  /// again) while its web storage was being picked: that attempt ended with
+  /// nothing (kovalink_webtab_fix6).
+  registrationChanged,
+
   /// This comma's own web storage could not be written down on the phone.
   profileNotSaved,
 
@@ -222,6 +227,8 @@ abstract final class KovawebText {
     KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
     KovawebProblem.cookiesNotCleared =>
       '지운 등록의 웹 로그인 정보를 아직 지우지 못해 열지 않았어요. \'접속 시도\'로 다시 지워 봐요.',
+    KovawebProblem.registrationChanged =>
+      '준비하는 사이 이 콤마의 등록이 바뀌어 열지 않았어요. \'접속 시도\'를 눌러 주세요.',
     KovawebProblem.profileNotSaved => '이 콤마 전용 웹 저장소를 휴대폰에 적지 못해 열지 않았어요.',
     KovawebProblem.profileUnsupported =>
       '이 휴대폰의 Android System WebView에는 콤마마다 저장소를 나누는 기능이 없어 앱 안에서 열지 않았어요. WebView를 업데이트한 뒤 \'접속 시도\'를 눌러 주세요.',

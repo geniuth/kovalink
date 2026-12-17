@@ -453,9 +453,13 @@ class KovawebCookieKeeper extends ChangeNotifier {
   /// [pin]'s own profile: the one written down unless an old view of it may
   /// still be alive, else a new one written down first. A removed
   /// registration of the same comma must be settled before
-  /// ([KovawebProblem.cookiesNotCleared] otherwise). A pass that outlives the
-  /// registration it began with (removed, or registered anew, while it
-  /// waited) hands out nothing and starts over (c955f94 검토 (3)).
+  /// ([KovawebProblem.cookiesNotCleared] otherwise). A claim is for the
+  /// registration of [pin] as it stands when its work begins (none for the
+  /// pin of a session only, [kovawebTargetFor]): when that changes while it
+  /// waits - removed, or removed and registered again - it ends with
+  /// [KovawebProblem.registrationChanged], hands out nothing and keeps no
+  /// active profile; it never carries over to the new registration (599932e
+  /// 검토 (3)).
   Future<KovawebClaim> claim(GatewayPin pin) async {
     // a running load first: the table is the store's, not the defaults
     final loading = _settings.loading;
@@ -466,32 +470,38 @@ class KovawebCookieKeeper extends ChangeNotifier {
       if (_disposed || stores == null) {
         return const KovawebClaim.refused(KovawebProblem.unsupported);
       }
+      // the registration this claim is for, kept to its end
+      final hex = pin.hex;
+      final epoch = _epochOf(hex);
+      final registered = _isRegistered(hex);
+      bool moved() =>
+          _disposed ||
+          _epochOf(hex) != epoch ||
+          _isRegistered(hex) != registered;
       if (!_swept) {
         _swept = true;
         await _sweep(stores);
+        if (moved()) return _changed;
       }
-      for (var pass = 0; pass < claimPasses && !_disposed; pass++) {
-        final claim = await _claimOnce(stores, pin);
-        if (claim != null) return claim;
-      }
-      return const KovawebClaim.refused(KovawebProblem.profileFailed);
+      return _claim(stores, pin, moved);
     });
   }
 
-  /// How often [claim] starts over when the registration moves under it.
-  static const claimPasses = 3;
+  static const _changed = KovawebClaim.refused(
+    KovawebProblem.registrationChanged,
+  );
 
   int _epochOf(String hex) => _epochs[hex] ?? 0;
   bool _isRegistered(String hex) => _pins(_settings.value).contains(hex);
 
-  /// One pass of [claim]; null when the registration of [pin] moved while
-  /// it waited - then nothing of this pass is handed out.
-  Future<KovawebClaim?> _claimOnce(KovawebStores stores, GatewayPin pin) async {
+  /// The body of [claim]; [moved]: the registration it is for changed - then
+  /// it ends at once with [_changed].
+  Future<KovawebClaim> _claim(
+    KovawebStores stores,
+    GatewayPin pin,
+    bool Function() moved,
+  ) async {
     final hex = pin.hex;
-    final epoch = _epochOf(hex);
-    final registered = _isRegistered(hex);
-    bool moved() =>
-        _disposed || _epochOf(hex) != epoch || _isRegistered(hex) != registered;
     // 1. this comma's retirements: written down; a removed registration's
     // profiles settled
     for (final name in _table.retired.keys.toList()) {
@@ -500,22 +510,24 @@ class KovawebCookieKeeper extends ChangeNotifier {
       if (!_durable.retired.containsKey(name) && !await _save(_table)) {
         return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
       }
-      if (moved()) return null;
+      if (moved()) return _changed;
       // as it is now: a removal may have gated it meanwhile
       final now = _table.retired[name] ?? record;
       if (now.gate && !await _settle(stores, name)) {
         return moved()
-            ? null
+            ? _changed
             : const KovawebClaim.refused(KovawebProblem.cookiesNotCleared);
       }
-      if (moved()) return null;
+      if (moved()) return _changed;
     }
     // 2. its own profile, unless an old view of it may still be alive
     if (profileOf(pin) case final name?) {
       final free = await _free(stores, name);
-      // the registration or the table may have moved while that was asked:
+      if (moved()) return _changed;
       // a retired name is never handed out
-      if (moved() || profileOf(pin) != name) return null;
+      if (profileOf(pin) != name) {
+        return const KovawebClaim.refused(KovawebProblem.profileFailed);
+      }
       if (free) {
         return KovawebClaim.profile(name, fresh: _table.unbound.contains(name));
       }
@@ -525,13 +537,21 @@ class KovawebCookieKeeper extends ChangeNotifier {
         return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
       }
       _notifyActive();
-      // a removal while that was written: no new active one from this pass
-      if (moved()) return null;
+      // a removal while that was written: no new active one
+      if (moved()) return _changed;
     }
     // 3. a new one, written down before its first use
     final name = _newName();
     final saved = await _save(_table.withActive(hex, name));
-    if (moved()) return null;
+    if (moved()) {
+      // an ended claim keeps nothing: the name it wrote is retired (a
+      // removal has retired it already)
+      if (_table.active[hex] == name) {
+        await _save(_table.retiring(hex, gate: false));
+        _notifyActive();
+      }
+      return _changed;
+    }
     if (!saved || profileOf(pin) != name) {
       return const KovawebClaim.refused(KovawebProblem.profileNotSaved);
     }

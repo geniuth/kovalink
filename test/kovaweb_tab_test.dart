@@ -63,6 +63,9 @@ class FakeStores implements KovawebStores {
   /// isFree waits for this (a native answer that comes late).
   Completer<void>? holdFree;
 
+  /// names waits for this (the first claim's clean-up of earlier runs).
+  Completer<void>? holdNames;
+
   @override
   Future<bool> isFree(String profile) async {
     if (holdFree case final hold?) await hold.future;
@@ -71,6 +74,7 @@ class FakeStores implements KovawebStores {
 
   @override
   Future<List<String>> names() async {
+    if (holdNames case final hold?) await hold.future;
     if (!multiProfile) throw StateError('kovaweb profile names: unsupported');
     return device.toList();
   }
@@ -818,6 +822,9 @@ void main() {
     await removed;
     await pumpEventQueue();
     expect(claim.profile, isNull);
+    // it ended for the registration change - not only because P1 is busy
+    expect(claim.problem?.name, 'registrationChanged');
+    expect(settings.value.registeredCommas, isEmpty);
     expect(settings.value.kovawebProfiles.active, isEmpty);
     expect(tableOf(store.data).active, isEmpty);
     expect(tableOf(store.data).retired[p1]?.gate, isTrue);
@@ -832,11 +839,13 @@ void main() {
   });
 
   test('(3) a registration removed while a claim asks whether its profile is '
-      'free: the claim never hands out that now retired profile', () async {
+      'free: that claim ends - it hands out neither the now retired profile '
+      'nor a new one, and no active profile is written', () async {
     final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
     const p1 = 'kovaweb-77777777777777777777777777777777';
+    final store = MemorySettingsStore();
     final settings = SettingsController(
-      store: MemorySettingsStore(),
+      store: store,
       initial: AppSettings(
         registeredComma: commaA,
         kovawebProfiles: KovawebProfileTable.empty
@@ -854,9 +863,97 @@ void main() {
     stores.holdFree!.complete();
     stores.holdFree = null;
     final claim = await pending;
-    expect(claim.profile, isNot(p1));
-    expect(settings.value.kovawebProfiles.active.values, isNot(contains(p1)));
+    await pumpEventQueue();
+    expect(claim.profile, isNull);
+    // by name: this file also compiles against 599932e (the red run)
+    expect(claim.problem?.name, 'registrationChanged');
+    expect(settings.value.registeredCommas, isEmpty);
+    expect(settings.value.kovawebProfiles.active, isEmpty);
+    expect(tableOf(store.data).active, isEmpty);
     expect(settings.value.kovawebProfiles.retired[p1]?.gate, isTrue);
+    keeper.dispose();
+    settings.dispose();
+  });
+
+  test('(3) a registration removed while the first claim cleans up earlier '
+      'runs (its sweep waits for the device\'s list): that claim ends and '
+      'writes no active profile', () async {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    const p1 = 'kovaweb-abababababababababababababababab';
+    final store = MemorySettingsStore();
+    final settings = SettingsController(
+      store: store,
+      initial: AppSettings(
+        registeredComma: commaA,
+        kovawebProfiles: KovawebProfileTable.empty
+            .withActive(pinA.hex, p1)
+            .boundNow(p1),
+      ),
+    );
+    final stores = FakeStores([])..device.add(p1);
+    final keeper = KovawebCookieKeeper(settings: settings, stores: stores)
+      ..watch();
+    stores.holdNames = Completer<void>();
+    final pending = keeper.claim(pinA);
+    await pumpEventQueue();
+    await settings.update((s) => s.withoutComma(commaA));
+    stores.holdNames!.complete();
+    stores.holdNames = null;
+    final claim = await pending;
+    await pumpEventQueue();
+    expect(claim.profile, isNull);
+    expect(claim.problem?.name, 'registrationChanged');
+    expect(settings.value.registeredCommas, isEmpty);
+    expect(settings.value.kovawebProfiles.active, isEmpty);
+    expect(tableOf(store.data).active, isEmpty);
+    expect(tableOf(store.data).retired[p1]?.gate, isTrue);
+    keeper.dispose();
+    settings.dispose();
+  });
+
+  test('(3) a registration removed and the same comma registered again while '
+      'a claim waits (A-B-A): the old claim ends with nothing; a claim of the '
+      'new registration opens only after the old profile is settled, in a new '
+      'profile', () async {
+    final commaA = RegisteredComma(pin: pinA, host: '192.168.0.5');
+    const p1 = 'kovaweb-cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+    final store = MemorySettingsStore();
+    final settings = SettingsController(
+      store: store,
+      initial: AppSettings(
+        registeredComma: commaA,
+        kovawebProfiles: KovawebProfileTable.empty
+            .withActive(pinA.hex, p1)
+            .boundNow(p1),
+      ),
+    );
+    final stores = FakeStores([])..device.add(p1);
+    final keeper = KovawebCookieKeeper(settings: settings, stores: stores)
+      ..watch();
+    stores.holdFree = Completer<void>();
+    final pending = keeper.claim(pinA);
+    await pumpEventQueue();
+    await settings.update((s) => s.withoutComma(commaA));
+    await settings.update((s) => s.copyWith(registeredComma: commaA));
+    expect(settings.value.registeredCommas.map((c) => c.pin.hex), [pinA.hex]);
+    stores.holdFree!.complete();
+    stores.holdFree = null;
+    final old = await pending;
+    // the old claim: nothing, though the same comma is registered again
+    expect(old.profile, isNull);
+    expect(old.problem?.name, 'registrationChanged');
+    expect(settings.value.kovawebProfiles.active, isEmpty);
+    expect(tableOf(store.data).active, isEmpty);
+    expect(tableOf(store.data).retired[p1]?.gate, isTrue);
+    // the new registration's own claim
+    final fresh = await keeper.claim(pinA);
+    expect(fresh.profile, matches(name));
+    expect(fresh.profile, isNot(p1));
+    expect(fresh.fresh, isTrue);
+    final table = tableOf(store.data);
+    expect(table.retired[p1]?.settled, isTrue);
+    expect(table.active[pinA.hex], fresh.profile);
+    expect(stores.log, contains('delete $p1'));
     keeper.dispose();
     settings.dispose();
   });
