@@ -37,8 +37,9 @@ void main() {
         await pumpEventQueue();
         final queued = keeper.claim(pin);
         await settings.update((s) => s.withoutComma(comma));
-        if (again)
+        if (again) {
           await settings.update((s) => s.copyWith(registeredComma: comma));
+        }
         hold.complete();
         expect((await first).problem, KovawebProblem.registrationChanged);
         final result = await queued;
