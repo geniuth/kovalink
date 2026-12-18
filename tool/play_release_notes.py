@@ -62,6 +62,36 @@ def summarize(subjects):
     return result
 
 
+def reviewed_subjects(commits, summaries):
+    """Use only explicit exact-commit translations; unknown English still fails."""
+    result = []
+    for sha, subject in commits:
+        if re.search('[가-힣]', subject):
+            result.append(subject)
+            continue
+        entry = summaries.get(sha)
+        if (not isinstance(entry, dict) or entry.get('subject') != subject
+                or not isinstance(entry.get('ko'), str)
+                or not re.search('[가-힣]', entry['ko'])
+                or '\n' in entry['ko'] or '\r' in entry['ko']):
+            raise RuntimeError(f'App commit {sha} needs a reviewed Korean summary')
+        result.append(entry['ko'])
+    return result
+
+
+def range_subjects(base, commits, subjects, review):
+    # A reviewed range avoids advertising intermediate features later removed.
+    # Match the whole ordered app commit set, never just a version or prefix.
+    if review.get('base') != base or review.get('app_commits') != [sha for sha, _ in commits]:
+        return subjects
+    summaries = review.get('summaries')
+    if not isinstance(summaries, list) or not summaries or any(
+            not isinstance(line, str) or not re.search('[가-힣]', line)
+            or '\n' in line or '\r' in line for line in summaries):
+        raise RuntimeError('Invalid reviewed release range summaries')
+    return summaries
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--base')
@@ -73,17 +103,22 @@ def main():
         raise ValueError('Invalid publication baseline SHA')
     subprocess.run(['git', 'merge-base', '--is-ancestor', base, head], check=True)
     # Exclude merge boilerplate; retain actual commits affecting shipped app inputs.
-    subjects = git('log', '--reverse', '--no-merges', '--format=%s', f'{base}..{head}', '--', *APP_PATHS).splitlines()
+    records = git('log', '--reverse', '--no-merges', '--format=%H%x09%s', f'{base}..{head}', '--', *APP_PATHS).splitlines()
+    commits = [tuple(record.split('\t', 1)) for record in records]
+    summaries = json.loads(Path(__file__).with_name('play_release_summaries.json').read_text(encoding='utf-8'))
+    subjects = reviewed_subjects(commits, summaries)
     changed = git('diff', '--name-only', base, head, '--', *APP_PATHS)
     if changed and not subjects:
         raise RuntimeError('App changed only in merge resolution; add a reviewed Korean app commit summary')
     if any(not re.search('[가-힣]', subject) for subject in subjects):
         raise RuntimeError('App commits need reviewed Korean summaries; do not invent translations')
-    notes = summarize(subjects)
+    review = json.loads(Path(__file__).with_name('play_release_range_review.json').read_text(encoding='utf-8'))
+    selected_subjects = range_subjects(base, commits, subjects, review)
+    notes = summarize(selected_subjects)
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     (out / 'whatsnew-ko-KR').write_text(notes, encoding='utf-8')
-    (out.parent / 'play-notes-provenance.json').write_text(json.dumps({'base': base, 'head': git('rev-parse', head), 'app_commit_subjects': subjects}, ensure_ascii=False, indent=2)+'\n')
+    (out.parent / 'play-notes-provenance.json').write_text(json.dumps({'base': base, 'head': git('rev-parse', head), 'app_commit_subjects': subjects, 'release_summaries': selected_subjects, 'app_commits': [{'sha': sha, 'subject': subject, 'ko': ko} for (sha, subject), ko in zip(commits, subjects)]}, ensure_ascii=False, indent=2)+'\n')
     print(f'Play notes baseline: {base}\n{notes}')
 
 

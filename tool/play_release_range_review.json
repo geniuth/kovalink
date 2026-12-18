@@ -1,0 +1,40 @@
+{
+  "base": "f332ecd04a9dc7ba3506edfa4f7c7d7e84930651",
+  "app_commits": [
+    "6e75decd14438295e5e3a14e2a3f9fea16426e2e",
+    "90032c3fb9f6cbc76cf1890e482832e91dd59aa9",
+    "818e549e2a18cf6d94f3de2b776a5c64b3645482",
+    "28de64bdd6b812b3faf312a8e82b6d8a1e5c10e5",
+    "1dbc7952d71997877b09390b42f9449906032864",
+    "9fe45c2789ce601a3f143893e7b52a28fd185f4c",
+    "ac69a50acb6c9d4c52654a015619730a6f3e9569",
+    "42b95ab5187c8c2977c724bd533cac999ba22aaa",
+    "aa0d595d99e201d084758537056a9ed4666a486c",
+    "c955f94f3d8f179e2c2ecb83dfa8a525ce264fdb",
+    "599932e7a97c54d1692efd066e5a31b6b3e87374",
+    "cec9659f1e69e3a33ff74d2b349698f808eba43e",
+    "3183a55002dea01def41217d28cef59a9a6e0284",
+    "ae0a49b7f233a24199587a9bc6f38adeea17e084",
+    "cc4441c8d6bbcc26c88cbbcbfaee5ca0320748ae",
+    "cad2b82e350f907d3256a8e95acdfc34680f55dc",
+    "5f56b3f9dfa39f7948c407203fdfd08a47cf692d",
+    "7cc2b420f1704cf560692fd3cf5efe6a3adc2ffe",
+    "33c99f5f6cba1c0da50a3cca12cb88daebf0e66f",
+    "3cd8c066487f17701e2f932b74a5486c1b086505",
+    "921024fed0a41d43d0750f9cf15a3ac8ce90985e",
+    "03d20c51f6c820beb4cfa123d5038ec7f9527906",
+    "b7d71bc0aac381ee4cb201dcedccb73a69cb79ee",
+    "c11337bf63e9a74a7a10fa7c18efee45fdb267b9",
+    "40d6563cfbf1b228bd366ab62a0bb51520edff23",
+    "4350ce1f77461af247bc043a3a101f3139444149",
+    "1bf64bfb3ec9de4cb49e5ebc7b270e11ac23ee22"
+  ],
+  "summaries": [
+    "설정 화면을 통합 디자인으로 정리하고 큰 글씨·작은 화면 표시를 개선했습니다.",
+    "기기 설정 변경은 콤마 설정 웹에서 하도록 분리하고, 앱의 기기 설정 쓰기와 재부팅 요청을 차단했습니다.",
+    "Android 앱에서 콤마별 웹 저장소를 분리해 콤마 설정 웹을 열도록 개선했습니다.",
+    "지원 서버의 같은 LAN·VPN에서 인증서 확인을 유지하며 앱 연결코드 없이 조회하도록 개선했습니다.",
+    "IP 직접 연결에서 불필요한 토큰 등록 화면 대신 필요한 서버 업데이트를 안내합니다.",
+    "VPN 연결·재연결을 개선하고 현재 연결된 VPN IP로 콤마웹을 엽니다."
+  ]
+}

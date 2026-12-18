@@ -1,0 +1,18 @@
+{
+  "c11337bf63e9a74a7a10fa7c18efee45fdb267b9": {
+    "subject": "fix: restore authenticated VPN road-view setup and reconnect",
+    "ko": "VPN 로드뷰 연결 안내와 네트워크 변경 후 재연결 복구"
+  },
+  "40d6563cfbf1b228bd366ab62a0bb51520edff23": {
+    "subject": "Allow pinned network reads without app link codes (1.0.65)",
+    "ko": "지원 서버의 같은 LAN·VPN에서 인증서 확인을 유지하며 등록 코드 없이 로드뷰 조회"
+  },
+  "4350ce1f77461af247bc043a3a101f3139444149": {
+    "subject": "Stop manual IP road-view connections from opening token registration (1.0.66)",
+    "ko": "IP 직접 연결 시 불필요한 토큰 등록 화면이 열리는 문제 수정"
+  },
+  "1bf64bfb3ec9de4cb49e5ebc7b270e11ac23ee22": {
+    "subject": "Use connected VPN IP for embedded Kovaweb (1.0.67)",
+    "ko": "현재 연결된 VPN IP로 앱 안에서 콤마웹 열기"
+  }
+}

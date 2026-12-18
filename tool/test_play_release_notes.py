@@ -1,8 +1,48 @@
 import unittest
-from play_release_notes import INITIAL_UPLOAD, UPLOAD_STEP, published_base, summarize
+from play_release_notes import INITIAL_UPLOAD, UPLOAD_STEP, published_base, summarize, reviewed_subjects, range_subjects
 
 
 class NotesTests(unittest.TestCase):
+    def test_reviewed_translation_exact_commit_and_subject(self):
+        sha = 'a' * 40
+        entry = {sha: {'subject': 'Fix VPN', 'ko': 'VPN 연결 수정'}}
+        self.assertEqual(reviewed_subjects([(sha, 'Fix VPN')], entry), ['VPN 연결 수정'])
+        for commits in [[('b' * 40, 'Fix VPN')], [(sha, 'Different change')]]:
+            with self.assertRaises(RuntimeError):
+                reviewed_subjects(commits, entry)
+
+    def test_missing_or_invalid_translation_fails_closed(self):
+        sha = 'a' * 40
+        for entry in [None, {}, {'subject': 'Fix', 'ko': 'English'},
+                      {'subject': 'Fix', 'ko': '수정\n다른 줄'}]:
+            with self.assertRaises(RuntimeError):
+                reviewed_subjects([(sha, 'Fix')], {sha: entry})
+
+    def test_korean_subject_preserved_and_no_changes_empty(self):
+        self.assertEqual(reviewed_subjects([('a' * 40, '연결 수정')], {}), ['연결 수정'])
+        self.assertEqual(reviewed_subjects([], {}), [])
+
+    def test_range_review_requires_exact_baseline_and_all_app_commits(self):
+        commits = [('a' * 40, '중간 변경')]
+        review = {'base': 'b' * 40, 'app_commits': ['a' * 40], 'summaries': ['최종 변경']}
+        self.assertEqual(range_subjects('b' * 40, commits, ['중간 변경'], review), ['최종 변경'])
+        self.assertEqual(range_subjects('c' * 40, commits, ['중간 변경'], review), ['중간 변경'])
+        self.assertEqual(range_subjects('b' * 40, commits + [('d' * 40, '추가')], ['추가'], review), ['추가'])
+        with self.assertRaises(RuntimeError):
+            range_subjects('b' * 40, commits, [], dict(review, summaries=[]))
+
+    def test_committed_review_files_are_valid_and_bounded(self):
+        import json
+        from pathlib import Path
+        root = Path(__file__).parent
+        entries = json.loads((root / 'play_release_summaries.json').read_text())
+        commits = [(sha, entry['subject']) for sha, entry in entries.items()]
+        self.assertEqual(len(reviewed_subjects(commits, entries)), 4)
+        review = json.loads((root / 'play_release_range_review.json').read_text())
+        selected = range_subjects(review['base'], [(sha, '') for sha in review['app_commits']], [], review)
+        self.assertLessEqual(len(summarize(selected)), 500)
+        self.assertNotIn('그 외 변경사항', summarize(selected))
+
     def test_no_app_changes(self):
         self.assertIn('앱 기능 변경 없이', summarize([]))
 
