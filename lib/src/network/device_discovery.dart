@@ -626,13 +626,16 @@ ProbeResult judgeGatewayChallenge(
         json is Map &&
         json['status'] == 'ok' &&
         json['schemaVersion'] == supportedKovaParamsSchema &&
-        json['bindScope'] == 'wifi' &&
+        ((json['bindScope'] == 'wifi' &&
+                !LocalEndpointPolicy.isTailnetAddress(host)) ||
+            (json['bindScope'] == 'tailnet' &&
+                LocalEndpointPolicy.isTailnetAddress(host))) &&
         json['authentication'] == 'localNetwork') {
       return ProbeResult.kova(
         KovaDevice(
           host: host,
           port: port,
-          bindScope: 'wifi',
+          bindScope: json['bindScope'] as String,
           secure: true,
           localNetwork: true,
           pin: pin,

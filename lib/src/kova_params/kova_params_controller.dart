@@ -266,6 +266,7 @@ class KovaParamsController extends ChangeNotifier {
     _sessionAuthenticated = false;
     lastFailure = null;
     endpoint = address.trim();
+    lastReadAt = null;
     _status = KovaLinkStatus.connecting;
     error = null;
     document = null;

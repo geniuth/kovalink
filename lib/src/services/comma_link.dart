@@ -167,13 +167,20 @@ class CommaLink extends ChangeNotifier {
         current.endpoints == endpoints &&
         (device.localNetwork
             ? current.localNetworkPin == device.pin &&
-                  (current.sendsToken || ownerRejected || comma == null)
+                  (LocalEndpointPolicy.isTailnetAddress(device.host)
+                      ? !current.sendsToken
+                      : (current.sendsToken || ownerRejected || comma == null))
             : current.localNetworkPin == null &&
                   current.credentials?.pin == device.pin)) {
       return _ok(current, health);
     }
     final pin = device.pin!;
-    final token = comma == null ? null : await tokens.read(pin);
+    final token =
+        (device.localNetwork &&
+                LocalEndpointPolicy.isTailnetAddress(device.host)) ||
+            comma == null
+        ? null
+        : await tokens.read(pin);
     if (!_current(revision)) return KovaLinkProblem.noAnswer;
     if (!device.localNetwork && token == null) {
       return _fail(KovaLinkProblem.needsToken);

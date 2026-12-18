@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +14,34 @@ import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
     show SceneLayers;
 import 'package:kovalink/src/models/road_scene.dart';
 import 'fresh_display_contract_test.dart' as fixture;
-import 'telemetry_freshness_test.dart' as live;
+import 'package:kovalink/src/services/gateway_controller.dart';
+
+// Only transport is replaced: parsing, continuity and expiry use the real
+// controller in the widget test zone, so rasterization cannot advance timers.
+class _TelemetrySocket extends Stream<dynamic> implements WebSocket {
+  final _frames = StreamController<dynamic>(sync: true);
+
+  void emit(Object frame) => _frames.add(jsonEncode(frame));
+
+  @override
+  StreamSubscription<dynamic> listen(
+    void Function(dynamic)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _frames.stream.listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  Future<void> close([int? code, String? reason]) => _frames.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 Future<List<int>> pixels(void Function(Canvas) draw) async {
   final rec = ui.PictureRecorder();
@@ -139,12 +169,17 @@ void main() {
     },
   );
   testWidgets(
-    'real gateway lead and BSM select fresh; raw clear fades independently of hold; silence expires surface',
+    'gateway controller with in-memory transport: lead and BSM select fresh; raw clear fades independently of hold; silence expires surface',
     (t) async {
-      final pair = await t.runAsync(live.connect);
-      final (g, ws) = pair!;
+      final socket = _TelemetrySocket();
+      final g = GatewayController(webSocketConnector: (_) async => socket);
+      addTearDown(g.dispose);
+      expect(await g.connect('ws://127.0.0.1:8082/v1/telemetry'), isNull);
       Future<void> send(int ms, List<Map<String, dynamic>> objects) async {
-        await t.runAsync(() => live.send(g, ws, fixture.frame(ms, objects)));
+        socket.emit(fixture.frame(ms, objects));
+        expect(g.scene.monotonicTimeNanos, ms * 1000000);
+        expect(g.errorMessage, isNull);
+        expect(g.telemetryStale, isFalse);
         await t.pump();
       }
 
@@ -195,6 +230,23 @@ void main() {
       expect(current().warningScene.renderedLeadObject, isNull);
       // Director fade remains permitted; held display never generates a new mark.
       final strength = current().frame.blindSpots.single.strength;
+      expect(g.scene.objects, isEmpty);
+      expect(g.scene.renderedObjects, hasLength(1));
+      expect(g.scene.renderedObjects.single.displayHoldUntilNanos, 1250000000);
+      // Last observation 1050ms + 200ms hold - current frame 1100ms:
+      // the production receive-side timer must expire at exactly 150ms.
+      await t.pump(const Duration(milliseconds: 149));
+      expect(g.scene.renderedObjects, hasLength(1));
+      expect(g.scene.renderedObjects.single.displayEstimated, isTrue);
+      expect(g.telemetryStale, isFalse);
+      expect(current().warningScene.renderedObjects, isEmpty);
+      expect(current().warningScene.renderedLeadObject, isNull);
+      await t.pump(const Duration(milliseconds: 1));
+      expect(g.scene.monotonicTimeNanos, 1100000000);
+      expect(g.scene.objects, isEmpty);
+      expect(g.scene.renderedObjects, isEmpty);
+      expect(g.telemetryStale, isFalse);
+      expect(current().scene, same(g.scene));
       for (final ms in [1300, 1500, 1700, 1900, 2100, 2300]) {
         await send(ms, []);
       }
@@ -204,10 +256,7 @@ void main() {
       await send(2350, [fixture.object(9, -2)]);
       expect(current().frame.blindSpots, isNotEmpty);
       expect(current().scene.objects.single.blindSpot, isFalse);
-      await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 1100)),
-      );
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 1100));
       expect(g.telemetryStale, isTrue);
       expect(
         find.byKey(const ValueKey('fresh-road-development-surface')),

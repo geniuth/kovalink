@@ -65,11 +65,11 @@ void main() {
   }
 
   void expectRoadViewOnly(WidgetTester tester) {
-    expect(find.byType(VpnViewLinkCard), findsOneWidget);
+    expect(find.byType(VpnViewLinkCard), findsNothing);
     expect(find.byType(TailscaleVpnCard), findsNothing);
     expect(find.byType(KovawebCard), findsNothing);
     expect(find.byType(OwnerPairingCard), findsNothing);
-    expect(find.text('VPN으로 보기 연결'), findsOneWidget);
+    expect(find.text('VPN으로 보기 연결'), findsNothing);
     expect(find.textContaining('소유자'), findsNothing);
     expect(find.byKey(const ValueKey('telemetry-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('camera-card')), findsOneWidget);
