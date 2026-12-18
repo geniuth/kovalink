@@ -66,11 +66,7 @@ class ConnectScreen extends StatelessWidget {
       link: link,
     );
     if (!context.mounted || outcome == null) return;
-    if (outcome.connected case final device?) {
-      await auto.connectTo(device);
-    } else if (outcome.register case final device?) {
-      await _register(context, device);
-    }
+    await auto.connectTo(outcome.connected);
   }
 
   @override
@@ -91,18 +87,16 @@ class ConnectScreen extends StatelessWidget {
               controller: auto,
               settings: settings,
               link: link,
-              onRegister: link == null ? null : (d) => _register(context, d),
+              // Legacy registration remains explicit in the saved-comma
+              // card, not a prerequisite offered by road-view discovery.
+              roadViewOnly: true,
               onConnectByIp: () => _connectByIp(context),
             ),
             const SizedBox(height: 14),
           ],
           if (link != null &&
               link.session?.localNetworkPin == null &&
-              (link.registered != null ||
-                  (autoConnect?.found.any(
-                        (device) => device.secure && !device.localNetwork,
-                      ) ??
-                      false))) ...[
+              link.registered != null) ...[
             RegisteredCommaCard(
               link: link,
               onRegister: () => _register(context, null),
@@ -177,7 +171,7 @@ class ConnectScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '장치 등록과 카메라는 같은 네트워크에서 연결해요.',
+              '주행 정보와 카메라는 같은 와이파이·핫스팟 또는 VPN에서 연결해요.',
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),
@@ -247,7 +241,7 @@ class RegisteredCommaCard extends StatelessWidget {
             const SizedBox(height: 10),
             if (comma == null)
               const Text(
-                '아직 등록한 콤마가 없어요. 찾은 콤마의 등록을 누르거나 IP로 연결해서 등록해 주세요.',
+                '아직 등록한 콤마가 없어요. 로드뷰는 IP로 연결하고, 기존 토큰 방식의 등록은 아래에서 별도로 진행해요.',
                 style: TextStyle(color: muted, fontSize: 12, height: 1.4),
               )
             else ...[

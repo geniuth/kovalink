@@ -8,14 +8,10 @@ import 'package:kovalink/src/services/comma_link.dart';
 
 /// What IP로 연결 ended with.
 class IpConnectOutcome {
-  const IpConnectOutcome.connected(KovaDevice this.connected) : register = null;
-  const IpConnectOutcome.register(KovaDevice this.register) : connected = null;
+  const IpConnectOutcome.connected(this.connected);
 
-  /// The registered comma answered there and is being connected.
-  final KovaDevice? connected;
-
-  /// A comma answered there that is not registered yet.
-  final KovaDevice? register;
+  /// A selectable comma answered there (verified network or registration).
+  final KovaDevice connected;
 }
 
 Future<IpConnectOutcome?> showIpConnectSheet(
@@ -45,7 +41,6 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
   final _address = TextEditingController();
   String? _error;
   KovaLinkProblem? _problem;
-  KovaDevice? _other;
   bool _busy = false;
 
   @override
@@ -60,7 +55,6 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
     setState(() {
       _error = error;
       _problem = null;
-      _other = null;
     });
     if (target == null) return;
     setState(() => _busy = true);
@@ -80,11 +74,12 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
           // Another certificate than the registered comma's: say so first.
           setState(() {
             _problem = KovaLinkProblem.identityMismatch;
-            _other = device;
           });
           return;
         }
-        Navigator.of(context).pop(IpConnectOutcome.register(device));
+        // Road-view IP entry never opens token registration. Keep the
+        // probe/selection gates intact and explain the server requirement.
+        setState(() => _problem = KovaLinkProblem.networkReadUpdateRequired);
       case ProbeOutcome.refused || ProbeOutcome.localOnly:
         setState(() => _problem = KovaLinkProblem.notAllowed);
       case ProbeOutcome.noAnswer:
@@ -169,15 +164,6 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
                 ),
               ],
             ),
-            if (_other case final other?) ...[
-              const SizedBox(height: 10),
-              OutlinedButton(
-                key: const ValueKey('ip-register-other'),
-                onPressed: () =>
-                    Navigator.of(context).pop(IpConnectOutcome.register(other)),
-                child: const Text('이 콤마를 새로 등록'),
-              ),
-            ],
           ],
         ),
       ),

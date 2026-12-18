@@ -239,22 +239,29 @@ void main() {
       }
     });
 
-    testWidgets('a new comma opens registration with its address', (
-      tester,
-    ) async {
-      probe.answers['192.168.43.20:8082'] = ProbeResult.kova(
-        _comma('192.168.43.20'),
-      );
-      await pumpConnect(tester);
-      await openIpSheet(tester);
-      await submitIp(tester, '192.168.43.20');
-      await _settle(tester);
-      expect(find.byType(CommaRegisterPage), findsOneWidget);
-      final address = tester.widget<TextField>(
-        find.byKey(const ValueKey('register-address')),
-      );
-      expect(address.controller!.text, '192.168.43.20');
-    });
+    testWidgets(
+      'an old auth-required comma stays on IP entry with update guidance',
+      (tester) async {
+        probe.answers['192.168.43.20:8082'] = ProbeResult.kova(
+          _comma('192.168.43.20'),
+        );
+        await pumpConnect(tester);
+        await openIpSheet(tester);
+        await submitIp(tester, '192.168.43.20');
+        await _settle(tester);
+        expect(find.byType(CommaRegisterPage), findsNothing);
+        expect(find.byKey(const ValueKey('register-token')), findsNothing);
+        expect(find.byKey(const ValueKey('ip-connect-sheet')), findsOneWidget);
+        expect(
+          find.text(
+            KovaLinkText.message(KovaLinkProblem.networkReadUpdateRequired),
+          ),
+          findsOneWidget,
+        );
+        expect(target.attached, isEmpty);
+        expect(tokens.tokens, isEmpty);
+      },
+    );
 
     testWidgets('the registered comma at the typed IP is connected', (
       tester,
@@ -285,7 +292,9 @@ void main() {
         findsOneWidget,
       );
       expect(target.attached, isEmpty);
-      expect(find.byKey(const ValueKey('ip-register-other')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ip-register-other')), findsNothing);
+      expect(find.byType(CommaRegisterPage), findsNothing);
+      expect(settings.value.registeredComma?.pin, fixturePin(pinDeviceA));
     });
   });
 

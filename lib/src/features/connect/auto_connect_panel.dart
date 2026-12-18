@@ -123,11 +123,16 @@ class AutoConnectPanel extends StatelessWidget {
     this.link,
     this.onRegister,
     this.onConnectByIp,
+    this.roadViewOnly = false,
     super.key,
   });
 
   final AutoConnectController controller;
   final SettingsController? settings;
+
+  /// Road-view discovery must not redirect legacy servers into token entry.
+  /// Explicit registration consumers retain their existing controls.
+  final bool roadViewOnly;
 
   /// The registered comma and the live connection (problems, 등록됨).
   final CommaLink? link;
@@ -149,7 +154,14 @@ class AutoConnectPanel extends StatelessWidget {
         final c = controller;
         final color = autoConnectColor(c.phase);
         const muted = Color(0xFF8E9DA9);
-        final problem = c.problem ?? link?.problem;
+        final rawProblem = c.problem ?? link?.problem;
+        final problem =
+            roadViewOnly &&
+                (rawProblem == KovaLinkProblem.needsRegistration ||
+                    rawProblem == KovaLinkProblem.needsToken ||
+                    rawProblem == KovaLinkProblem.tokenRejected)
+            ? KovaLinkProblem.networkReadUpdateRequired
+            : rawProblem;
         final seen = <Object>{};
         final devices = [
           for (final d in [?c.device, ...c.found])
@@ -261,7 +273,7 @@ class AutoConnectPanel extends StatelessWidget {
                   const SizedBox(height: 6),
                 ],
                 Text(
-                  _progressLine(c),
+                  _progressLine(c, roadViewOnly: roadViewOnly),
                   style: const TextStyle(color: muted, fontSize: 12),
                 ),
                 if (problem != null &&
@@ -275,6 +287,7 @@ class AutoConnectPanel extends StatelessWidget {
                   for (final d in devices)
                     _DeviceRow(
                       device: d,
+                      roadViewOnly: roadViewOnly,
                       connected: d == c.device,
                       registered: !d.secure || link?.registrationFor(d) != null,
                       onChoose:
@@ -286,11 +299,12 @@ class AutoConnectPanel extends StatelessWidget {
                       onRetry:
                           c.phase == AutoConnectPhase.needsAttention &&
                               c.canSelect(d) &&
-                              problem != KovaLinkProblem.tokenRejected
+                              rawProblem != KovaLinkProblem.tokenRejected
                           ? () => c.connectTo(d, how: '다시 연결')
                           : null,
                       onRegister:
-                          onRegister != null &&
+                          !roadViewOnly &&
+                              onRegister != null &&
                               !d.localNetwork &&
                               d != c.device &&
                               (!c.canSelect(d) ||
@@ -372,7 +386,7 @@ class AutoConnectPanel extends StatelessWidget {
                     ),
                 ],
                 _Label('활동 로그'),
-                _ActivityLog(entries: c.log),
+                _ActivityLog(entries: c.log, roadViewOnly: roadViewOnly),
               ],
             ),
           ),
@@ -381,7 +395,10 @@ class AutoConnectPanel extends StatelessWidget {
     );
   }
 
-  static String _progressLine(AutoConnectController c) {
+  static String _progressLine(
+    AutoConnectController c, {
+    required bool roadViewOnly,
+  }) {
     final subnets = c.scanningSubnets.join(', ');
     return switch (c.phase) {
       AutoConnectPhase.off => '꺼져 있어요. 켜면 같은 와이파이나 핫스팟에서 콤마를 찾아 연결해요.',
@@ -395,6 +412,8 @@ class AutoConnectPanel extends StatelessWidget {
       AutoConnectPhase.choosing =>
         c.found.any(c.canSelect)
             ? '콤마가 ${c.found.length}대 있어요. 연결할 기기를 골라 주세요.'
+            : roadViewOnly
+            ? KovaLinkText.message(KovaLinkProblem.networkReadUpdateRequired)
             : '콤마를 찾았어요. 눌러서 등록하면 연결할 수 있어요.',
       AutoConnectPhase.needsAttention => '콤마가 답했지만 연결을 이어 가지 못했어요.',
       AutoConnectPhase.connected => switch (c.device) {
@@ -427,6 +446,7 @@ class _LinkProblemNoteState extends State<LinkProblemNote> {
       KovaLinkProblem.identityMismatch ||
       KovaLinkProblem.notAllowed ||
       KovaLinkProblem.versionMismatch ||
+      KovaLinkProblem.networkReadUpdateRequired ||
       KovaLinkProblem.needsToken => true,
       _ => false,
     };
@@ -511,6 +531,7 @@ class _DeviceRow extends StatelessWidget {
     required this.device,
     required this.connected,
     required this.registered,
+    required this.roadViewOnly,
     this.onChoose,
     this.onRetry,
     this.onRegister,
@@ -519,6 +540,7 @@ class _DeviceRow extends StatelessWidget {
   final KovaDevice device;
   final bool connected;
   final bool registered;
+  final bool roadViewOnly;
   final VoidCallback? onChoose;
   final VoidCallback? onRetry;
   final VoidCallback? onRegister;
@@ -531,6 +553,8 @@ class _DeviceRow extends StatelessWidget {
         ? 'kovapilot이 답했어요'
         : registered
         ? '등록한 콤마예요'
+        : roadViewOnly
+        ? '코드 없는 로드뷰를 지원하는 서버 업데이트가 필요해요'
         : '등록하면 연결할 수 있어요';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -598,8 +622,24 @@ class _DeviceRow extends StatelessWidget {
 }
 
 class _ActivityLog extends StatelessWidget {
-  const _ActivityLog({required this.entries});
+  const _ActivityLog({required this.entries, required this.roadViewOnly});
   final List<AutoConnectLogEntry> entries;
+  final bool roadViewOnly;
+
+  String _message(String message) {
+    if (!roadViewOnly) return message;
+    for (final problem in [
+      KovaLinkProblem.needsRegistration,
+      KovaLinkProblem.needsToken,
+      KovaLinkProblem.tokenRejected,
+    ]) {
+      message = message.replaceAll(
+        KovaLinkText.message(problem),
+        KovaLinkText.message(KovaLinkProblem.networkReadUpdateRequired),
+      );
+    }
+    return message;
+  }
 
   static const visible = 10;
 
@@ -633,7 +673,7 @@ class _ActivityLog extends StatelessWidget {
                             text: '${e.time}  ',
                             style: const TextStyle(color: Color(0xFF8E9DA9)),
                           ),
-                          TextSpan(text: e.message),
+                          TextSpan(text: _message(e.message)),
                         ],
                       ),
                       style: const TextStyle(fontSize: 11.5, height: 1.35),

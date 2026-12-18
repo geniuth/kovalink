@@ -23,6 +23,9 @@ enum KovaLinkProblem {
   /// kovapilot answered with a version the app does not know.
   versionMismatch,
 
+  /// Road-view reads need the network-authorized server contract.
+  networkReadUpdateRequired,
+
   /// The comma is not registered on this phone yet.
   needsRegistration,
 
@@ -43,6 +46,8 @@ abstract final class KovaLinkText {
     KovaLinkProblem.notAllowed => '같은 네트워크에 있지 않거나, 콤마가 휴대폰 연결을 허용하지 않았어요.',
     KovaLinkProblem.versionMismatch =>
       '콤마의 kovapilot 버전이 앱과 맞지 않아요. 앱이나 kovapilot을 업데이트해 주세요.',
+    KovaLinkProblem.networkReadUpdateRequired =>
+      '코드 없이 IP로 로드뷰를 연결하려면 콤마의 kovapilot 서버 업데이트가 필요해요.',
     KovaLinkProblem.needsRegistration => '처음 보는 콤마예요. 등록하면 연결할 수 있어요.',
     KovaLinkProblem.needsToken => '이 콤마의 연결 토큰이 휴대폰에 없어요. 다시 등록해 주세요.',
     KovaLinkProblem.notKova => '이 주소에서 콤마를 찾지 못했어요.',
@@ -62,6 +67,10 @@ abstract final class KovaLinkText {
       '콤마가 이 휴대폰의 연결을 받지 않았어요. 휴대폰과 콤마가 같은 와이파이·핫스팟에 있는지, '
           '콤마의 IP로 바로 연결했는지 확인해 주세요.',
     KovaLinkProblem.versionMismatch => '콤마가 알려 준 버전을 이 앱이 읽지 못해요.',
+    KovaLinkProblem.networkReadUpdateRequired =>
+      '이 서버는 아직 인증을 요구해요. 와이파이·VPN에서 코드 없이 로드뷰 읽기를 지원하는 '
+          'kovapilot 서버 버전으로 업데이트한 뒤 같은 네트워크에서 다시 연결해 주세요. '
+          '앱 업데이트만으로는 서버의 인증 요구를 없앨 수 없어요. 인증이나 인증서 검사는 건너뛰지 않아요.',
     KovaLinkProblem.needsRegistration =>
       '관리자에게 받은 연결 토큰과 콤마의 인증서 정보(지문 또는 server.pem 파일)가 필요해요.',
     KovaLinkProblem.needsToken => '휴대폰을 바꾸거나 앱 데이터를 지우면 토큰이 지워져요.',
