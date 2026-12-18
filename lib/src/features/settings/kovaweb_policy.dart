@@ -22,13 +22,15 @@ import 'package:kovalink/src/features/connect/kovaweb_card.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
+import 'package:kovalink/src/network/local_endpoint_policy.dart';
+import 'package:kovalink/src/network/device_discovery.dart';
 
-/// One comma's kovaweb: its private Wi-Fi IPv4 address and its pin.
+/// One comma's kovaweb: its selected LAN or connected VPN IPv4 and pin.
 @immutable
 class KovawebTarget {
   const KovawebTarget({required this.host, required this.pin});
 
-  /// The comma's private Wi-Fi IPv4 address (no name, no VPN address).
+  /// The comma's private Wi-Fi IPv4 or the current pinned VPN session's IP.
   final String host;
 
   /// The comma's certificate pin: the registered one, else the one the
@@ -55,7 +57,8 @@ class KovawebTarget {
 /// With a live session that comma is the session's: the pin is its
 /// registration's when it is registered (the same value), else the pin the
 /// session checks on every connection; the address is the session's when it
-/// is a private Wi-Fi IPv4, else the registration's last address. Without a
+/// is a private Wi-Fi IPv4 or a secure VPN API session, else the
+/// registration's last LAN address. A current VPN IP wins over saved Wi-Fi. Without a
 /// session it is the preferred registration. This does not wait for the
 /// road view or ask the comma anything: no health check, owner or VPN
 /// registration is needed (비서실장님 12/17 10:14). Without an address or a
@@ -70,8 +73,18 @@ KovawebTarget? kovawebTargetFor({
     final registration = registered
         .where((comma) => comma.pin.matches(pin))
         .firstOrNull;
+    final endpoints = session.endpoints;
+    // Only reuse the selected pinned VPN API session. Do not broaden the
+    // external-browser helper or discover/guess VPN peers from saved data.
+    final vpnHost =
+        endpoints.secure &&
+            endpoints.port == kovaGatewayTailnetPort &&
+            LocalEndpointPolicy.isTailnetAddress(endpoints.host)
+        ? endpoints.host
+        : null;
     final host =
-        kovawebUri(session.endpoints.host)?.host ??
+        vpnHost ??
+        kovawebUri(endpoints.host)?.host ??
         kovawebUri(registration?.host)?.host;
     return host == null
         ? null
@@ -211,19 +224,21 @@ abstract final class KovawebText {
   static const tryConnect = '접속 시도';
 
   /// One line under the title.
-  static const about = '기기 설정·Git·재시작은 콤마 설정 웹에서 해요. 콤마와 같은 Wi-Fi에서 열려요.';
+  static const about =
+      '기기 설정·Git·재시작은 콤마 설정 웹에서 해요. 현재 연결한 콤마의 Wi-Fi 또는 VPN 주소로 열려요.';
 
   static String problem(KovawebProblem problem) => switch (problem) {
     KovawebProblem.noComma =>
-      '콤마의 Wi-Fi 주소와 인증서를 아직 몰라요. 콤마와 같은 Wi-Fi에서 \'접속 시도\'를 눌러 주세요.',
+      '연결할 콤마의 주소와 인증서를 아직 몰라요. 장치 연결에서 Wi-Fi 검색 또는 VPN IP 직접 연결을 완료해 주세요.',
     KovawebProblem.autoConnectOff =>
       '자동 연결이 꺼져 있어요. 장치 연결에서 콤마를 연결한 뒤 \'접속 시도\'를 눌러 주세요.',
     KovawebProblem.otherCertificate =>
       '등록된 콤마 인증서와 달라요. 열지 않았어요. 다시 등록은 장치 연결에서 해요.',
     KovawebProblem.certificateUnchecked => '콤마 인증서를 확인하지 못해 열지 않았어요.',
     KovawebProblem.unreachable =>
-      '콤마 설정 웹에 닿지 못했어요. 콤마와 같은 Wi-Fi인지, kovaweb이 있는 판인지 확인해 주세요.',
-    KovawebProblem.timeout => '콤마 설정 웹이 답하지 않아요. 콤마와 같은 Wi-Fi인지 확인해 주세요.',
+      '콤마 설정 웹에 닿지 못했어요. 콤마에 연결한 Wi-Fi·VPN이 켜져 있는지, kovaweb이 있는 판인지 확인해 주세요.',
+    KovawebProblem.timeout =>
+      '콤마 설정 웹이 답하지 않아요. 콤마에 연결한 Wi-Fi·VPN이 켜져 있는지 확인해 주세요.',
     KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
     KovawebProblem.cookiesNotCleared =>
       '지운 등록의 웹 로그인 정보를 아직 지우지 못해 열지 않았어요. \'접속 시도\'로 다시 지워 봐요.',

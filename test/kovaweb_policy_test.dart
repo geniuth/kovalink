@@ -205,20 +205,19 @@ void main() {
       );
     });
 
-    test('a session on the VPN: the registration\'s Wi-Fi address, never '
-        'the VPN address', () {
+    test('a pinned VPN session uses its connected IP before saved Wi-Fi', () {
       expect(
         kovawebTargetFor(
           session: session('100.64.0.5', credentials: pinA, port: 8083),
           registered: [comma(pinA, '192.168.0.5', vpn: '100.64.0.5')],
         ),
-        KovawebTarget(host: '192.168.0.5', pin: pinA),
+        KovawebTarget(host: '100.64.0.5', pin: pinA),
       );
       expect(
         kovawebTargetFor(
           session: session('100.64.0.5', credentials: pinA, port: 8083),
         ),
-        isNull,
+        KovawebTarget(host: '100.64.0.5', pin: pinA),
       );
     });
 
