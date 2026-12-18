@@ -177,7 +177,10 @@ void main() {
     expect(find.byKey(const ValueKey('vpn-view-link-linked')), findsOneWidget);
     expect(find.byKey(const ValueKey('vpn-view-link-forget')), findsOneWidget);
     expect(find.byKey(const ValueKey('vpn-view-link-code')), findsNothing);
-    expect(find.text('연결했어요. 이제 VPN으로도 콤마를 볼 수 있어요(보기만).'), findsOneWidget);
+    expect(
+      find.text('보기 인증을 저장했어요. VPN을 켠 뒤 IP로 연결에서 콤마의 VPN 주소를 넣어 주세요.'),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => g.close());
     await tester.pump(const Duration(seconds: 20));

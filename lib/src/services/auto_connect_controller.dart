@@ -495,7 +495,9 @@ class AutoConnectController extends ChangeNotifier {
     );
     if (plan.isEmpty && !browse) {
       _add(
-        scannable.isEmpty
+        nets.any((n) => n.kind == NetworkKind.vpn)
+            ? 'VPN에서는 콤마의 VPN 주소로 연결해요. IP로 연결에서 콤마 주소를 넣어 주세요. 처음 연결은 같은 Wi-Fi에서 VPN 보기 연결을 준비해 주세요.'
+            : scannable.isEmpty
             ? '연결된 와이파이·핫스팟이 없어요. 모바일 데이터로는 찾지 않아요.'
             : '검색할 주소가 없어요.',
       );
@@ -837,7 +839,11 @@ class AutoConnectController extends ChangeNotifier {
   }
 
   static String _signature(List<LocalNetwork> nets) =>
-      (nets.where((n) => n.scannable).map((n) => n.signature).toList()..sort())
+      (nets
+              .where((n) => n.scannable || n.kind == NetworkKind.vpn)
+              .map((n) => n.signature)
+              .toList()
+            ..sort())
           .join(',');
 
   void _stopAll() {

@@ -234,7 +234,11 @@ class AutoConnectPanel extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            n.scannable ? '찾아봐요' : '안 찾아요',
+                            n.scannable
+                                ? '찾아봐요'
+                                : n.kind == NetworkKind.vpn
+                                ? '저장 주소로 연결'
+                                : '안 찾아요',
                             style: TextStyle(
                               fontSize: 11,
                               color: n.scannable

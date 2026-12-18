@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/features/connect/vpn_view_link_card.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/connect/comma_register_page.dart';
 import 'package:kovalink/src/features/connect/ip_connect_sheet.dart';
@@ -17,10 +18,10 @@ import 'package:kovalink/src/widgets/status_pill.dart';
 /// comma found or entered ([AppSettings.endpoints]).
 ///
 /// kovalink_webtab_1217 (janpoo 12/17 10:03 글 1582926276996366438): this is
-/// for the road view data only. No VPN view link, Tailscale card, owner
+/// for the road view data only. No Tailscale management card or owner
 /// registration or kovaweb card here: the comma's settings web (kovaweb) is
-/// the settings > kovapilot tab, and the VPN and owner registration are not
-/// needed by the app.
+/// the settings > kovapilot tab, and owner registration stays on the web. VPN road-view access uses the
+/// existing read-only app-link code; it does not manage the VPN.
 class ConnectScreen extends StatelessWidget {
   const ConnectScreen({
     required this.controller,
@@ -94,6 +95,10 @@ class ConnectScreen extends StatelessWidget {
               onRegister: link == null ? null : (d) => _register(context, d),
               onConnectByIp: () => _connectByIp(context),
             ),
+            const SizedBox(height: 14),
+          ],
+          if (link != null) ...[
+            VpnViewLinkCard(link: link),
             const SizedBox(height: 14),
           ],
           if (link != null &&

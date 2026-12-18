@@ -1,7 +1,7 @@
 // kovalink_webtab_1217 C1 (janpoo 12/17 10:03 글 1582926276996366438 '기존의
 // 콤마 연결 관리 부분은 로드뷰의 데이터를 받기 위한 목적이 되고 vpn이나 소유자
 // 등록은 따로 필요하지 않아'): the connection screen is the road view data
-// connection only. On the comma's Wi-Fi (where the VPN view link, the
+// connection plus read-only VPN setup (1218 request). On the comma's Wi-Fi (where the VPN view link, the
 // Tailscale card and the kovaweb card used to be) and with a registered comma
 // (where the Tailscale card used to be) the screen shows none of them; the
 // Finder, the registered comma, the drive data and the camera stay.
@@ -65,11 +65,11 @@ void main() {
   }
 
   void expectRoadViewOnly(WidgetTester tester) {
-    expect(find.byType(VpnViewLinkCard), findsNothing);
+    expect(find.byType(VpnViewLinkCard), findsOneWidget);
     expect(find.byType(TailscaleVpnCard), findsNothing);
     expect(find.byType(KovawebCard), findsNothing);
     expect(find.byType(OwnerPairingCard), findsNothing);
-    expect(find.textContaining('VPN'), findsNothing);
+    expect(find.text('VPN으로 보기 연결'), findsOneWidget);
     expect(find.textContaining('소유자'), findsNothing);
     expect(find.byKey(const ValueKey('telemetry-card')), findsOneWidget);
     expect(find.byKey(const ValueKey('camera-card')), findsOneWidget);
@@ -78,34 +78,40 @@ void main() {
     expect(find.byKey(const ValueKey('connect-roadview-only')), findsOneWidget);
   }
 
-  testWidgets('on the comma\'s Wi-Fi: no VPN view link, Tailscale or kovaweb '
-      'card, only the road view connection', (tester) async {
-    late FakeWifiGateway g;
-    await tester.runAsync(() async {
-      g = await FakeWifiGateway.start(address: '127.0.0.2', localNetwork: true);
-      expect(
-        await link.open(
-          KovaDevice(
-            host: g.address,
-            port: g.port,
-            bindScope: 'wifi',
-            secure: true,
-            localNetwork: true,
-            pin: fixturePin(pinDeviceA),
+  testWidgets(
+    'on the comma\'s Wi-Fi: read-only VPN link, no Tailscale or kovaweb '
+    'card, only the road view connection',
+    (tester) async {
+      late FakeWifiGateway g;
+      await tester.runAsync(() async {
+        g = await FakeWifiGateway.start(
+          address: '127.0.0.2',
+          localNetwork: true,
+        );
+        expect(
+          await link.open(
+            KovaDevice(
+              host: g.address,
+              port: g.port,
+              bindScope: 'wifi',
+              secure: true,
+              localNetwork: true,
+              pin: fixturePin(pinDeviceA),
+            ),
           ),
-        ),
-        isNull,
-      );
-    });
-    addTearDown(() => tester.runAsync(g.close));
-    // the state the three cards were shown in (kova_kovaweb_1216 · fix2 A1)
-    expect(link.session?.localNetworkPin, fixturePin(pinDeviceA));
-    expect(link.session?.isClosed, isFalse);
-    await pumpScreen(tester);
-    expectRoadViewOnly(tester);
-    expect(find.byKey(const ValueKey('registered-comma-card')), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+          isNull,
+        );
+      });
+      addTearDown(() => tester.runAsync(g.close));
+      // the state the three cards were shown in (kova_kovaweb_1216 · fix2 A1)
+      expect(link.session?.localNetworkPin, fixturePin(pinDeviceA));
+      expect(link.session?.isClosed, isFalse);
+      await pumpScreen(tester);
+      expectRoadViewOnly(tester);
+      expect(find.byKey(const ValueKey('registered-comma-card')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('with a registered comma: the registered comma stays, no '
       'Tailscale card', (tester) async {

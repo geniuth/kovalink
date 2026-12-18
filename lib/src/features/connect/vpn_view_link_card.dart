@@ -69,7 +69,7 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
       switch (result) {
         case AppLinkAccepted():
           _code.clear();
-          _message = '연결했어요. 이제 VPN으로도 콤마를 볼 수 있어요(보기만).';
+          _message = '보기 인증을 저장했어요. VPN을 켠 뒤 IP로 연결에서 콤마의 VPN 주소를 넣어 주세요.';
           _failed = false;
         case AppLinkWrong(:final remaining):
           _message = remaining == null
@@ -121,7 +121,7 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
             const SizedBox(height: 8),
             const Text(
               'kovaweb의 네트워크 > 앱 연결에서 만든 6자리 코드를 넣으면 이 휴대폰이 VPN으로도 콤마를 볼 수 있어요. '
-              '보기만 하고 바꾸지는 못해요.',
+              '보기만 하고 바꾸지는 못해요. VPN을 켠 뒤 IP로 연결에 콤마의 VPN 주소를 넣으면, 연결에 성공한 주소를 다음에도 사용해요. 현재 네트워크에 나온 휴대폰 주소와는 달라요.',
             ),
             const SizedBox(height: 8),
             if (linked)
