@@ -352,10 +352,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
           // The bottom bar keeps the home indicator inset itself.
           final padding = EdgeInsets.fromLTRB(side, 8, side, 32);
-          // kovaweb_fullview_1218 (janpoo 12/18 07:47 '뒤로가기 할 수 있는
-          // appBar만 두고 화면에 가득차게'): 콤마 설정 웹 is its own bar over
-          // the page - no detail header, no bottom bar. The other settings
-          // screens keep both. KOVA: 웹 화면만 앱 바 하나, 하단 바 없음.
+          // Keep the app navigation available below the comma's own web
+          // navigation. The app bar alone owns the system bottom inset.
           final web = _tab == SettingsTab.kovapilot;
           return PopScope(
             canPop: _atHome,
@@ -375,16 +373,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   Expanded(
                     child: web
-                        ? _kovawebBody(context, padding)
+                        ? MediaQuery.removePadding(
+                            context: context,
+                            removeBottom: true,
+                            child: _kovawebBody(context, padding),
+                          )
                         : _list(context, padding),
                   ),
-                  if (!web)
-                    _SettingsNavBar(
-                      inset: side,
-                      onConnect: widget.onOpenConnect,
-                      onRoadView: _openRoadView,
-                      onSettings: _goHome,
-                    ),
+                  _SettingsNavBar(
+                    inset: side,
+                    onConnect: widget.onOpenConnect,
+                    onRoadView: _openRoadView,
+                    onSettings: _goHome,
+                  ),
                 ],
               ),
             ),
@@ -644,7 +645,7 @@ class _SettingsNavBar extends StatelessWidget {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(side, 6, side, 6),
+              padding: EdgeInsets.symmetric(horizontal: side),
               child: Row(
                 children: [
                   item('connect', '연결', onConnect),

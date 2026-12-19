@@ -1277,9 +1277,9 @@ class _Bar extends StatelessWidget {
             border: Border(bottom: BorderSide(color: KovaTheme.divider)),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Row(
                 children: [
                   if (onBack != null)
@@ -1302,7 +1302,7 @@ class _Bar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                            ?.copyWith(fontWeight: FontWeight.w800, height: 1.2),
                       ),
                     ),
                   ),
@@ -1312,17 +1312,30 @@ class _Bar extends StatelessWidget {
                     Icons.refresh,
                     onReload,
                   ),
-                  button(
-                    'kova-open-connect',
-                    '장치 연결',
-                    Icons.link,
-                    onOpenConnect,
-                  ),
-                  button(
-                    'kova-open-info',
-                    'Git·차량 정보',
-                    Icons.info_outline,
-                    onOpenInfo,
+                  PopupMenuButton<String>(
+                    key: const ValueKey('kova-more'),
+                    tooltip: '더보기',
+                    constraints: const BoxConstraints(minWidth: 160),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (action) {
+                      if (action == 'connect') onOpenConnect?.call();
+                      if (action == 'info') onOpenInfo?.call();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        key: const ValueKey('kova-open-connect'),
+                        value: 'connect',
+                        enabled: onOpenConnect != null,
+                        child: const Text('장치 연결'),
+                      ),
+                      PopupMenuItem(
+                        key: const ValueKey('kova-open-info'),
+                        value: 'info',
+                        enabled: onOpenInfo != null,
+                        child: const Text('Git·차량 정보'),
+                      ),
+                    ],
                   ),
                 ],
               ),

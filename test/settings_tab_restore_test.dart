@@ -40,7 +40,7 @@ void main() {
       expect(store.data?["lastSettingsTab"], tab.name);
       expect(route(), KovaLinkPages.settingsRoute(tab));
       if (tab == SettingsTab.kovapilot) {
-        expect(find.byKey(const ValueKey("settings-nav")), findsNothing);
+        expect(find.byKey(const ValueKey("settings-nav")), findsOneWidget);
         Navigator.of(
           tester.element(find.byType(SettingsScreen)),
         ).popUntil((route) => route.isFirst);
@@ -198,6 +198,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey("kova-settings-header")), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey("kova-open-connect")), findsOneWidget);
     expect(find.byKey(const ValueKey("session-card")), findsNothing);
     expect(find.text("연결 상태"), findsNothing);
@@ -245,6 +247,8 @@ void main() {
     expect(find.text("연결 상태"), findsNothing);
     expect(settings.value.lastSettingsTab, SettingsTab.kovapilot);
     expect(store.data?["lastSettingsTab"], "kovapilot");
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey("kova-open-connect")));
     await tester.tap(find.byKey(const ValueKey("kova-open-connect")));
     await tester.pump();

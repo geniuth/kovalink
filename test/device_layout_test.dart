@@ -160,6 +160,8 @@ Future<List<String>> _checkDevice(
       await _scrollThrough(tester, report);
 
       await openSettingsTab(tester, SettingsTab.kovapilot);
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('kova-open-connect')),
       );

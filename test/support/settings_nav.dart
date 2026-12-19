@@ -16,12 +16,17 @@ import 'package:kovalink/src/settings/app_settings.dart' show SettingsTab;
 /// one bar over the page (kovaweb_fullview_1218, janpoo 12/18 07:47) - that
 /// bar's back arrow, as a person goes back there.
 Future<void> settingsHome(WidgetTester tester) async {
+  if (find.byKey(const ValueKey('kova-open-connect')).evaluate().isNotEmpty &&
+      find.byKey(const ValueKey('kova-more')).evaluate().isNotEmpty) {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
   final webBack = find.descendant(
     of: find.byKey(const ValueKey('kova-settings-header')),
     matching: find.byKey(const ValueKey('settings-back')),
   );
   if (webBack.evaluate().isNotEmpty) {
-    expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
     await tester.tap(webBack);
     await _settle(tester);
     return;

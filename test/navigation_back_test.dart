@@ -266,6 +266,8 @@ void main() {
       await _settle(tester);
       await tester.tap(_summary('kovaweb'));
       await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await _settle(tester);
       expect(stack.pages, [
@@ -309,7 +311,7 @@ void main() {
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await tester.tap(_summary('kovaweb'));
@@ -343,7 +345,7 @@ void main() {
     await _settle(tester);
     await tester.tap(_summary('kovaweb'));
     await _settle(tester);
-    expect(find.byTooltip(KovaRoutes.backToDrive), findsNothing);
+    expect(find.byTooltip(KovaRoutes.backToDrive), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('settings-back')));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
@@ -358,6 +360,8 @@ void main() {
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
     await tester.tap(_summary('kovaweb'));
     await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [
@@ -392,6 +396,8 @@ void main() {
     await _settle(tester);
     await tester.tap(_summary('kovaweb'));
     await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [

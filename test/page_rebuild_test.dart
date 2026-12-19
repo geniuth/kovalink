@@ -136,6 +136,8 @@ void main() {
       // kovalink_mockup_1217: 콤마 설정 웹 opens from the summary.
       await tester.tap(find.byKey(const ValueKey('settings-open-kovaweb')));
       await _run(tester, const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await _run(tester, const Duration(seconds: 1));
       expect(find.byType(ConnectScreen), findsOneWidget);

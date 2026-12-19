@@ -1300,11 +1300,7 @@ void main() {
       expect(find.byType(KovawebCard), findsNothing);
       expect(find.text('차량 설정'), findsNothing);
       expect(find.byKey(const ValueKey('kova-settings-search')), findsNothing);
-      for (final key in [
-        'kova-refresh',
-        'kova-open-connect',
-        'kova-open-info',
-      ]) {
+      for (final key in ['kova-refresh', 'kova-more']) {
         expect(find.byKey(ValueKey(key)), findsOneWidget, reason: key);
       }
       expect(tester.takeException(), isNull);

@@ -2,7 +2,7 @@
 // 화면에 가득차게 view'): 콤마 설정 웹 is one bar - back to the settings
 // summary, a short title and the tab's tools - over a page that takes
 // everything under it, edge to edge, and stops above the system's bottom
-// inset. No detail header (with its line under the title), no bottom bar, no
+// inset. Updated 12/19: compact app navigation retained; no detail header, no
 // header or address line above the page. kovaweb's own page (its tabs and
 // content), the comma's own profile, the TLS rules and the waiting / problem
 // screens with 접속 시도 are as before.
@@ -158,9 +158,7 @@ void main() {
         3.0,
       ),
     ]) {
-      testWidgets('the page fills everything under one bar: $name', (
-        tester,
-      ) async {
+      testWidgets('the page fills between compact bars: $name', (tester) async {
         final web = await _pump(
           tester,
           size: size,
@@ -177,7 +175,7 @@ void main() {
         expect(bar.top, closeTo(padding.top, .01));
         expect(bar.left, closeTo(padding.left, .01));
         expect(bar.right, closeTo(size.width - padding.right, .01));
-        expect(bar.height, lessThanOrEqualTo(64));
+        expect(bar.height, equals(48));
         // Its way back, the short title and the three tools, 48 px each.
         final back = _inBar('settings-back');
         expect(back.hitTestable(), findsOneWidget);
@@ -188,11 +186,7 @@ void main() {
           '콤마 설정 웹',
         );
         Rect? before;
-        for (final key in [
-          'kova-refresh',
-          'kova-open-connect',
-          'kova-open-info',
-        ]) {
+        for (final key in ['kova-refresh', 'kova-more']) {
           final tool = _inBar(key);
           expect(tool.hitTestable(), findsOneWidget, reason: key);
           final box = tester.getRect(tool);
@@ -215,7 +209,7 @@ void main() {
           findsNothing,
         );
         expect(find.text('콤마가 내주는 설정 웹을 앱 안에서 열어요.'), findsNothing);
-        expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+        expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
         expect(find.byKey(const ValueKey('kovaweb-about')), findsNothing);
         expect(find.text(KovawebText.title), findsNothing);
         expect(find.textContaining('$_host:'), findsNothing);
@@ -226,7 +220,14 @@ void main() {
         expect(page.left, closeTo(padding.left, .01));
         expect(page.right, closeTo(size.width - padding.right, .01));
         expect(page.top, closeTo(bar.bottom, .01));
-        expect(page.bottom, closeTo(size.height - padding.bottom, .01));
+        final nav = tester.getRect(find.byKey(const ValueKey('settings-nav')));
+        expect(nav.height, closeTo(48 + padding.bottom, .01));
+        expect(page.bottom, closeTo(nav.top, .01));
+        for (final key in ['connect', 'road-view', 'settings']) {
+          final button = find.byKey(ValueKey('settings-nav-$key'));
+          expect(button.hitTestable(), findsOneWidget);
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        }
         expect(tester.takeException(), isNull);
         await _unmount(tester, web);
       });
@@ -244,11 +245,11 @@ void main() {
       expect(page.left, closeTo(0, .01));
       expect(page.right, closeTo(412, .01));
       expect(page.top, closeTo(bar.bottom, .01));
-      expect(page.bottom, closeTo(915 - 48, .01));
+      expect(page.bottom, closeTo(915 - 48 - 48, .01));
       expect(line.top, closeTo(bar.bottom, .01));
       expect(line.left, closeTo(page.left, .01));
       expect(line.right, closeTo(page.right, .01));
-      expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+      expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
       // 다시 열기 waits for the page, as before.
       expect(
         tester.widget<IconButton>(_inBar('kova-refresh')).onPressed,
@@ -277,15 +278,12 @@ void main() {
       // With no page, the line about where it opens and its address stays.
       expect(find.byKey(const ValueKey('kovaweb-about')), findsOneWidget);
       expect(find.textContaining('$_host:8085'), findsOneWidget);
-      expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+      expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
       // The list ends above the bottom inset itself (no bottom bar does).
       final list = tester.widget<ListView>(
         find.byKey(const PageStorageKey('settings-scroll-kovapilot')),
       );
-      expect(
-        (list.padding! as EdgeInsets).bottom,
-        greaterThanOrEqualTo(48 + 32),
-      );
+      expect((list.padding! as EdgeInsets).bottom, equals(32));
       expect(tester.takeException(), isNull);
       await _unmount(tester, web);
     });
@@ -360,11 +358,14 @@ void main() {
       final web = await _pump(tester);
       web.surfaces.single.finish();
       await tester.pumpAndSettle();
-      expect(find.byTooltip('장치 연결'), findsOneWidget);
-      expect(find.byTooltip('Git·차량 정보'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await tester.pump();
       expect(web.connects, 1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('kova-open-info')));
       await tester.pumpAndSettle();
       expect(find.byType(KovaInfoScreen), findsOneWidget);

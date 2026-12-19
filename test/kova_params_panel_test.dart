@@ -630,6 +630,8 @@ void main() {
       expect(find.byKey(const ValueKey('kovaweb-try')), findsOneWidget);
       expect(find.byType(KovaParamsPanel), findsNothing);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
       expect(find.text('로드뷰 시점'), findsNothing);

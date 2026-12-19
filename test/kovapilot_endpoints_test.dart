@@ -163,6 +163,8 @@ void main() {
         expect(find.byKey(const ValueKey('kova-edit-address')), findsNothing);
         expect(find.byTooltip('주소 바꾸기'), findsNothing);
         expect(find.text('http://192.168.0.40:8082'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('kova-more')));
+        await tester.pumpAndSettle();
         expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
         expect(
           find.byKey(const ValueKey('kova-connection-card')),

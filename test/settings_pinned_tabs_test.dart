@@ -199,7 +199,7 @@ void main() {
             );
             if (web) {
               expect(_detailHeader, findsNothing, reason: screen.name);
-              expect(_bar, findsNothing, reason: screen.name);
+              expect(_bar, findsOneWidget, reason: screen.name);
             }
             final headerRect = screen == _Screen.home
                 ? null
@@ -214,9 +214,7 @@ void main() {
             }
             expect(
               bodyRect.bottom,
-              web
-                  ? closeTo(size.height, .01)
-                  : lessThanOrEqualTo(barRect.top + .01),
+              lessThanOrEqualTo(barRect.top + .01),
               reason: screen.name,
             );
             expect(
@@ -255,7 +253,7 @@ void main() {
             }
             expect(
               _item('settings').hitTestable(),
-              web ? findsNothing : findsOneWidget,
+              findsOneWidget,
               reason: screen.name,
             );
             expect(tester.takeException(), isNull);

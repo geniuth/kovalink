@@ -143,7 +143,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final keys = ['kova-refresh', 'kova-open-connect', 'kova-open-info'];
+      final keys = ['kova-refresh', 'kova-more'];
       final boxes = keys
           .map((key) => tester.getRect(find.byKey(ValueKey(key))))
           .toList();
@@ -154,9 +154,10 @@ void main() {
         expect(box.right, lessThanOrEqualTo(size.width));
       }
       expect(boxes[0].right, lessThanOrEqualTo(boxes[1].left));
-      expect(boxes[1].right, lessThanOrEqualTo(boxes[2].left));
-      expect(find.byTooltip('장치 연결'), findsOneWidget);
-      expect(find.byTooltip('Git·차량 정보'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('kova-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('장치 연결'), findsOneWidget);
+      expect(find.text('Git·차량 정보'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.byKey(const ValueKey('kova-open-info')));
       await tester.tap(find.byKey(const ValueKey('kova-open-info')));

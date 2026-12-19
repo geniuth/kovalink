@@ -251,6 +251,8 @@ void main() {
     // list is not in it. The screen's own connection is the one its
     // Git·차량 정보 page gets; it is read-only like before.
     expect(find.byType(KovaParamsPanel), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-open-info')));
     await tester.pumpAndSettle();
     final info = tester.widget<KovaInfoScreen>(find.byType(KovaInfoScreen));

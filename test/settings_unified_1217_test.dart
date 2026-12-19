@@ -265,6 +265,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-open-kovaweb')));
     await tester.pump();
     expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('kova-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('kova-open-info')), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-open-kovaweb')), findsNothing);
     expect(
@@ -306,7 +308,7 @@ void main() {
             find.byKey(const ValueKey('settings-detail-header')),
             findsNothing,
           );
-          expect(find.byKey(const ValueKey('settings-nav')), findsNothing);
+          expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
         }
         switch (way) {
           case 'back arrow':
