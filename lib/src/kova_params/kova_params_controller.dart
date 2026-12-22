@@ -64,6 +64,7 @@ class KovaParamsController extends ChangeNotifier {
     bool Function()? isAuthenticated,
     this.sessionFor,
     this.readOnly = false,
+    this.pollWhileWatchedOnly = false,
   }) : _clientFactory =
            clientFactory ??
            ((endpoint, onError) =>
@@ -97,6 +98,25 @@ class KovaParamsController extends ChangeNotifier {
 
   /// Background re-read while connected; null disables polling (tests).
   final Duration? pollInterval;
+
+  /// kova_gwlight_1222 (janpoo 12/22 19:06 '2. B'): true (the app's
+  /// controller) re-reads every [pollInterval] only while a screen that shows
+  /// the settings watches ([watch]: 설정 화면, the park panel and its sheet);
+  /// it reads once on connect and on every watch. false keeps the re-read
+  /// whenever connected (older behaviour).
+  final bool pollWhileWatchedOnly;
+  int _watchers = 0;
+  DateTime? _watchedSince;
+
+  bool get _polling => !pollWhileWatchedOnly || _watchers > 0;
+
+  /// kova_gwlight_1222: some screen that shows the settings is open.
+  bool get watching => _watchers > 0;
+
+  /// kova_gwlight_1222: the ETag of [document] (a gateway from
+  /// kova_gwlight_1222 sends one; the next read sends it back and gets 304
+  /// when nothing changed).
+  String? _etag;
 
   /// A document older than this is shown as "오래됨".
   final Duration staleAfter;
@@ -137,12 +157,41 @@ class KovaParamsController extends ChangeNotifier {
   final Map<String, KovaSettingNotice> notices = {};
 
   KovaLinkStatus get status {
+    // kova_gwlight_1222: a document not re-read because nothing watches is
+    // not old; once watched it is old after [staleAfter] from that moment.
+    final since =
+        _watchedSince != null &&
+            lastReadAt != null &&
+            _watchedSince!.isAfter(lastReadAt!)
+        ? _watchedSince
+        : lastReadAt;
     if (_status == KovaLinkStatus.connected &&
-        lastReadAt != null &&
-        _clock().difference(lastReadAt!) > staleAfter) {
+        since != null &&
+        _polling &&
+        _clock().difference(since) > staleAfter) {
       return KovaLinkStatus.stale;
     }
     return _status;
+  }
+
+  /// kova_gwlight_1222: a screen that shows the settings is open - read now
+  /// and every [pollInterval] until [unwatch] (with [pollWhileWatchedOnly]).
+  void watch() {
+    _watchers++;
+    if (_watchers != 1 || !pollWhileWatchedOnly || _disposed) return;
+    _watchedSince = _clock();
+    if (_client != null && document != null) unawaited(refresh());
+  }
+
+  /// kova_gwlight_1222: that screen closed; the last one stops the re-read.
+  void unwatch() {
+    if (_watchers == 0) return;
+    _watchers--;
+    if (_watchers == 0 && pollWhileWatchedOnly) {
+      _watchedSince = null;
+      _poll?.cancel();
+      _poll = null;
+    }
   }
 
   bool get isLoopback {
@@ -270,6 +319,7 @@ class KovaParamsController extends ChangeNotifier {
     _status = KovaLinkStatus.connecting;
     error = null;
     document = null;
+    _etag = null;
     pending.clear();
     notices.clear();
     _notify();
@@ -301,10 +351,15 @@ class KovaParamsController extends ChangeNotifier {
 
   Future<void> _read(KovaParamsClient client) async {
     final request = ++_readRequest;
-    final fetched = await client.fetch();
+    // kova_gwlight_1222: the ETag held goes back; 304 keeps the document.
+    final fetched = await client.fetchIfChanged(
+      document != null ? _etag : null,
+    );
     if (_client != client || request < documentReadSequence) return;
+    if (fetched.unchanged && document == null) return;
     _documentReadSequence = request;
-    document = fetched;
+    if (!fetched.unchanged) document = fetched.document;
+    _etag = fetched.etag;
     lastReadAt = _clock();
   }
 
@@ -363,6 +418,7 @@ class KovaParamsController extends ChangeNotifier {
     _closeClient();
     endpoint = null;
     document = null;
+    _etag = null;
     health = null;
     lastReadAt = null;
     error = null;
@@ -502,6 +558,7 @@ class KovaParamsController extends ChangeNotifier {
     _poll?.cancel();
     final interval = pollInterval;
     if (interval == null || _client == null || _disposed) return;
+    if (!_polling) return; // kova_gwlight_1222: nothing shows the settings
     // Back off while failing: 2, 4, 8 … up to the poll interval.
     final delay = _failures == 0
         ? interval

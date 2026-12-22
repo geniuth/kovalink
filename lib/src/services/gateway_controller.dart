@@ -187,16 +187,30 @@ class GatewayController extends ChangeNotifier {
     }
   }
 
+  /// kova_gwlight_1222 (janpoo 12/22 19:06 '2. B'): the telemetry socket asks
+  /// the comma for a frame every 0.1 s (`?hz=10`); an older gateway ignores
+  /// the parameter and keeps 20 a second. The endpoint the app shows and
+  /// remembers stays [url] as it is.
+  static String telemetryWireUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.path != telemetryPath || uri.hasQuery) return url;
+    return uri.replace(queryParameters: const {'hz': '10'}).toString();
+  }
+
+  /// The gateway's telemetry path (KovapilotEndpoints.telemetryPath).
+  static const telemetryPath = '/v1/telemetry';
+
   /// A Wi-Fi URL only opens through a session that checks its certificate.
   Future<WebSocket> _open(String url, GatewaySession? session) {
     final uri = Uri.parse(url);
+    final wire = telemetryWireUrl(url);
     if (session != null && !session.isClosed && session.covers(uri)) {
-      return session.openWebSocket(url);
+      return session.openWebSocket(wire);
     }
     if (uri.scheme == 'wss' && !LocalEndpointPolicy.isLoopbackHost(uri.host)) {
       return Future.error(const SocketException('no session for this comma'));
     }
-    return _connectSocket(url);
+    return _connectSocket(wire);
   }
 
   static bool _authenticated(GatewaySession? session) =>

@@ -127,6 +127,8 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     kovaParams = KovaParamsController(
       sessionFor: link.sessionFor,
       readOnly: true,
+      // kova_gwlight_1222: re-read only while a settings screen is open
+      pollWhileWatchedOnly: true,
     );
     kovawebCookies = KovawebCookieKeeper(
       settings: settings,

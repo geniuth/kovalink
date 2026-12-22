@@ -12,9 +12,25 @@ import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 
 class KovaHttpResponse {
-  const KovaHttpResponse(this.statusCode, this.body);
+  const KovaHttpResponse(this.statusCode, this.body, {this.etag});
   final int statusCode;
   final String body;
+
+  /// kova_gwlight_1222: the answer's ETag header (a gateway from
+  /// kova_gwlight_1222 sends one with the settings document; null otherwise).
+  final String? etag;
+}
+
+/// kova_gwlight_1222: a transport that can ask for a document only when it
+/// changed (If-None-Match with the ETag held). A gateway from
+/// kova_gwlight_1222 answers 304 with nothing when it is the same document;
+/// an older one ignores the header and sends the whole document, as before.
+abstract class KovaConditionalTransport {
+  Future<KovaHttpResponse> getIfNoneMatch(
+    Uri uri,
+    Duration timeout,
+    String? etag,
+  );
 }
 
 /// Raw HTTP seam so tests can replace the network.
@@ -28,7 +44,8 @@ abstract class KovaParamsTransport {
 /// request is aborted. A comma on Wi-Fi passes its session's client, which
 /// checks the certificate pin, and [decorate] adds the token; [ownsClient]
 /// false leaves that shared client open on [close].
-class IoKovaParamsTransport implements KovaParamsTransport {
+class IoKovaParamsTransport
+    implements KovaParamsTransport, KovaConditionalTransport {
   IoKovaParamsTransport({
     HttpClient? client,
     this.decorate,
@@ -50,11 +67,15 @@ class IoKovaParamsTransport implements KovaParamsTransport {
     Future<HttpClientRequest> Function() open,
     Duration timeout, [
     String? body,
+    String? ifNoneMatch,
   ]) async {
     HttpClientRequest? request;
     Future<KovaHttpResponse> run() async {
       request = await open();
       request!.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (ifNoneMatch != null) {
+        request!.headers.set(HttpHeaders.ifNoneMatchHeader, ifNoneMatch);
+      }
       decorate?.call(request!);
       if (body != null) {
         final bytes = utf8.encode(body);
@@ -73,6 +94,7 @@ class IoKovaParamsTransport implements KovaParamsTransport {
       return KovaHttpResponse(
         response.statusCode,
         utf8.decode(chunks, allowMalformed: false),
+        etag: response.headers.value(HttpHeaders.etagHeader),
       );
     }
 
@@ -91,6 +113,13 @@ class IoKovaParamsTransport implements KovaParamsTransport {
   @override
   Future<KovaHttpResponse> postJson(Uri uri, String body, Duration timeout) =>
       _send(() => _client.postUrl(uri), timeout, body);
+
+  @override
+  Future<KovaHttpResponse> getIfNoneMatch(
+    Uri uri,
+    Duration timeout,
+    String? etag,
+  ) => _send(() => _client.getUrl(uri), timeout, null, etag);
 
   @override
   void close() {
@@ -233,6 +262,20 @@ String kovaRejectionReason(String code, String message) {
     'wifi_client_required' => KovaLinkText.message(KovaLinkProblem.notAllowed),
     _ => '차에서 변경을 막았어요.',
   };
+}
+
+/// kova_gwlight_1222: one settings read - the [document], or [unchanged]
+/// (the gateway said 304 for the ETag sent: keep the one held). [etag] is the
+/// answer's (null from an older gateway, which never says 304).
+class KovaParamsFetch {
+  const KovaParamsFetch(KovaParamsDocument this.document, this.etag)
+    : unchanged = false;
+  const KovaParamsFetch.unchanged(this.etag)
+    : document = null,
+      unchanged = true;
+  final KovaParamsDocument? document;
+  final String? etag;
+  final bool unchanged;
 }
 
 class KovaParamsClient {
@@ -419,6 +462,28 @@ class KovaParamsClient {
     final response = await _guard(
       () => transport.get(_uri('/v1/kova-params'), timeout),
     );
+    return _fetched(response);
+  }
+
+  /// kova_gwlight_1222: reads the document, sending [etag] (the one held)
+  /// when the transport can: a 304 for it is [KovaParamsFetch.unchanged].
+  /// A transport without [KovaConditionalTransport] reads as [fetch].
+  Future<KovaParamsFetch> fetchIfChanged(String? etag) async {
+    final transport = this.transport;
+    if (transport is! KovaConditionalTransport) {
+      return KovaParamsFetch(await fetch(), null);
+    }
+    final conditional = transport as KovaConditionalTransport;
+    final response = await _guard(
+      () => conditional.getIfNoneMatch(_uri('/v1/kova-params'), timeout, etag),
+    );
+    if (etag != null && response.statusCode == 304) {
+      return KovaParamsFetch.unchanged(response.etag ?? etag);
+    }
+    return KovaParamsFetch(_fetched(response), response.etag);
+  }
+
+  KovaParamsDocument _fetched(KovaHttpResponse response) {
     if (_accessError(response) case final error?) throw error;
     final json = _decode(response.body);
     if (response.statusCode != 200) {

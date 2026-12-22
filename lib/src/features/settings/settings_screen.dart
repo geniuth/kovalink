@@ -166,6 +166,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    // kova_gwlight_1222: the comma's settings are read while this is open.
+    _kova.watch();
     // Named routes also become the last tab. Defer notifications until the
     // route has mounted, rather than updating app listeners during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -178,7 +180,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   @override
+  void didUpdateWidget(SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // kova_gwlight_1222: the watch follows the controller this screen shows.
+    if (!identical(oldWidget.kovaParams, widget.kovaParams)) {
+      (oldWidget.kovaParams ?? _ownedKova)?.unwatch();
+      _kova.watch();
+    }
+  }
+
+  @override
   void dispose() {
+    _kova.unwatch(); // kova_gwlight_1222
     _scroll.dispose();
     _moreScroll.dispose();
     _ownedKova?.dispose();

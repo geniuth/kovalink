@@ -4,6 +4,7 @@ import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
+import 'package:kovalink/src/kova_params/kova_params_watch.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -508,8 +509,17 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                           ? constraints.maxHeight * .46
                           : roadFrame.camera.horizonY,
                       lowHeightRail: widget.lowHeightRail,
-                      onSupportPressed: () =>
-                          _supportPanel().showDetails(context),
+                      // kova_gwlight_1222: the settings are read while
+                      // the vehicle feature sheet is open.
+                      onSupportPressed: () async {
+                        final params = widget.kovaParams;
+                        params?.watch();
+                        try {
+                          await _supportPanel().showDetails(context);
+                        } finally {
+                          params?.unwatch();
+                        }
+                      },
                     ),
                   ),
                 if (_showroom.value > 0)
@@ -562,7 +572,11 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                                   0.0,
                                   1.0,
                                 ),
-                                child: _supportPanel(),
+                                // kova_gwlight_1222: read while shown
+                                child: KovaParamsWatch(
+                                  controller: widget.kovaParams,
+                                  child: _supportPanel(),
+                                ),
                               ),
                             ),
                           ),
