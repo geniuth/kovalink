@@ -1,0 +1,83 @@
+# geniuth/kovalink 포크 전용: ID.4 모델이 들어간 시험용 APK 를 빌드해 이 포크의 Releases 에 올린다.
+# 원본(janpoo6427/kovalink)의 Play/배포 흐름과 무관하고, 서명은 CI 디버그 키다.
+#  - kovalink-id4-<버전>.apk       : 패키지 io.kova.kovalink (기존 KovaLink 를 대신함. 서명이 달라 기존 앱을 지워야 설치됨)
+#  - kovalink-id4-side-<버전>.apk  : 패키지 io.kova.kovalink.id4, 이름 "KovaLink ID4" (기존 앱 옆에 따로 설치)
+name: ID.4 test APK
+on:
+  push:
+    branches: [claude/id4-apk]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: id4-apk
+  cancel-in-progress: true
+jobs:
+  apk:
+    if: github.repository == 'geniuth/kovalink'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: false
+          pub-cache: false
+      - name: Native toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libc++-dev libc++abi-dev libgl1-mesa-dev libegl1-mesa-dev libdrm-dev libgbm-dev zlib1g-dev ninja-build
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Install pinned review fonts
+        run: sudo bash tool/install-review-fonts.sh
+      - name: Analyze and ID.4-related tests
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub --reporter=expanded test/volkswagen_id4_model_test.dart test/app_settings_test.dart test/model_pack_validator_test.dart
+      - name: Build APKs
+        run: |
+          set -euo pipefail
+          ver=$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
+          sha=$(git rev-parse --short HEAD)
+          mkdir -p dist
+          flutter build apk --release --target-platform android-arm64 --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/kovalink-id4-${ver}.apk"
+          # 따로 설치되는 판: 패키지 이름과 앱 이름만 바꾼다(코드 패키지 namespace 와 채널 이름은 그대로).
+          sed -i 's/applicationId = "io.kova.kovalink"/applicationId = "io.kova.kovalink.id4"/' android/app/build.gradle.kts
+          sed -i 's/android:label="KovaLink"/android:label="KovaLink ID4"/' android/app/src/main/AndroidManifest.xml
+          grep -q 'applicationId = "io.kova.kovalink.id4"' android/app/build.gradle.kts
+          grep -q 'android:label="KovaLink ID4"' android/app/src/main/AndroidManifest.xml
+          flutter build apk --release --target-platform android-arm64 --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/kovalink-id4-side-${ver}.apk"
+          git checkout -- android/app/build.gradle.kts android/app/src/main/AndroidManifest.xml
+          (cd dist && sha256sum *.apk | tee SHA256SUMS.txt)
+          echo "VER=${ver}" >> "$GITHUB_ENV"
+          echo "SHA=${sha}" >> "$GITHUB_ENV"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="id4-v${VER}-${SHA}"
+          cat > notes.md <<EOF
+          ID.4 모델이 들어간 시험용 KovaLink ${VER} (커밋 ${SHA}). CI 디버그 키로 서명했습니다.
+
+          - kovalink-id4-${VER}.apk: 기존 KovaLink 를 대신합니다. 서명이 달라 기존 앱을 지운 뒤 설치해야 하고, 그러면 앱 설정이 지워집니다.
+          - kovalink-id4-side-${VER}.apk: "KovaLink ID4" 라는 별도 앱으로 기존 앱 옆에 설치됩니다(설정은 따로).
+          EOF
+          gh release create "$tag" dist/*.apk dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "KovaLink ID.4 ${VER} (${SHA})" --notes-file notes.md
