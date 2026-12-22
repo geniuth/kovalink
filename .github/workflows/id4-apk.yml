@@ -48,6 +48,14 @@ jobs:
           flutter analyze --no-pub
           flutter test --no-pub --reporter=expanded test/volkswagen_id4_model_test.dart test/app_settings_test.dart test/model_pack_validator_test.dart
       - name: Build APKs
+        # Fixed sideload key committed to this fork so each build installs as
+        # an update over the previous one. NOT secret and NOT a Play upload
+        # key: it only identifies these personal test builds.
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/.github/id4-sideload.jks
+          ANDROID_KEYSTORE_PASSWORD: id4-sideload
+          ANDROID_KEY_ALIAS: id4sideload
+          ANDROID_KEY_PASSWORD: id4-sideload
         run: |
           set -euo pipefail
           ver=$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
@@ -73,9 +81,9 @@ jobs:
           set -euo pipefail
           tag="id4-v${VER}-${SHA}"
           cat > notes.md <<EOF
-          ID.4 모델이 들어간 시험용 KovaLink ${VER} (커밋 ${SHA}). CI 디버그 키로 서명했습니다.
+          ID.4 모델이 들어간 시험용 KovaLink ${VER} (커밋 ${SHA}). 포크에 넣어 둔 고정 사이드로드 키(SHA-256 55:03:00:7B…B7:1B)로 서명해, 이 키로 서명된 이전 빌드 위에 그대로 업데이트됩니다.
 
-          - kovalink-id4-${VER}.apk: 기존 KovaLink 를 대신합니다. 서명이 달라 기존 앱을 지운 뒤 설치해야 하고, 그러면 앱 설정이 지워집니다.
+          - kovalink-id4-${VER}.apk: 기존 KovaLink 를 대신합니다. 원본 앱과 서명이 달라 원본을 지운 뒤 처음 한 번 설치해야 하고, 그러면 앱 설정이 지워집니다.
           - kovalink-id4-side-${VER}.apk: "KovaLink ID4" 라는 별도 앱으로 기존 앱 옆에 설치됩니다(설정은 따로).
           EOF
           gh release create "$tag" dist/*.apk dist/SHA256SUMS.txt \
