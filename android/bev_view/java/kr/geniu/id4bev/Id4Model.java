@@ -121,7 +121,8 @@ final class Id4Model {
         " if(cls>1.5&&cls<2.5) c=base*1.1+vec3(0.08);" +
         " if(cls>2.5&&cls<3.5){" +
         "  float side=vL.y>0.0?uLamp.y:uLamp.z; float outer=smoothstep(0.55,0.70,abs(vL.y));" +
-        "  vec3 tail=max(base*1.6, vec3(0.62,0.05,0.05))+uLamp.x*vec3(0.70,0.10,0.06);" +
+        // 꺼진 색은 0.64 까지만: 붉은색이 밝은 모형도 브레이크를 밟으면 확 밝아지게
+        "  vec3 tail=min(max(base*1.6, vec3(0.62,0.05,0.05)), vec3(0.64))+uLamp.x*vec3(0.70,0.10,0.06);" +
         "  c=mix(tail, vec3(1.0,0.62,0.10)*1.2, side*outer); a=max(a,0.85); }" +
         " if(uClay>0.5){" +
         // 단색 점토 질감(주변 차): 한 가지 밝은 색, 형태는 음영으로. 아래로 갈수록 살짝 어둡게(접지 그늘).
