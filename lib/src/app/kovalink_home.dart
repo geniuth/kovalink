@@ -267,19 +267,31 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
             _roadMode.value == RoadViewMode.scene &&
             !_display.showroom &&
             widget.controller.mode != GatewayMode.demo;
-        if (!shown) return _ownRoadView(lowHeightRail: lowHeightRail);
+        // Asked while parked only: it takes minutes and both hands.
+        final ask =
+            bev.value.live &&
+            bev.value.parked &&
+            bev.value.canSet == false &&
+            !_canPromptClosed;
         return Stack(
           fit: StackFit.expand,
           children: [
-            KeyedSubtree(
-              key: const ValueKey('bev-drive-view'),
-              child:
-                  widget.bevViewBuilder?.call(context) ?? const BevDriveView(),
-            ),
+            if (shown)
+              KeyedSubtree(
+                key: const ValueKey('bev-drive-view'),
+                child:
+                    widget.bevViewBuilder?.call(context) ??
+                    const BevDriveView(),
+              )
+            else
+              KeyedSubtree(
+                key: const ValueKey('own-road-view'),
+                child: _ownRoadView(lowHeightRail: lowHeightRail),
+              ),
             if (widget.settings case final settings?
-                when settings.value.brightness < 1)
+                when shown && settings.value.brightness < 1)
               _dimmer(settings.value.brightness),
-            if (bev.value.canSet == false && !_canPromptClosed)
+            if (ask)
               Align(
                 alignment: Alignment.bottomCenter,
                 child: _CanSetupPrompt(
@@ -376,7 +388,7 @@ class _CanSetupPrompt extends StatelessWidget {
             children: [
               const Expanded(
                 child: Text(
-                  '이 차의 CAN 신호를 아직 분석하지 않았어요. 주차한 뒤 3분이면 돼요.',
+                  '이 차의 CAN 신호를 아직 분석하지 않았어요. 3분이면 돼요.',
                   style: TextStyle(fontSize: 14, color: Color(0xFF1B2839)),
                 ),
               ),

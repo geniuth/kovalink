@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 class BevStatus {
   const BevStatus({
     this.live = false,
+    this.parked = false,
     this.peer = '',
     this.vision = '',
     this.canSet,
@@ -15,6 +16,7 @@ class BevStatus {
 
   factory BevStatus.fromMap(Map<Object?, Object?> map) => BevStatus(
     live: map['live'] == true,
+    parked: map['park'] == true,
     peer: map['peer'] is String ? map['peer']! as String : '',
     vision: map['vision'] is String ? map['vision']! as String : '',
     canSet: map['canSet'] is bool ? map['canSet']! as bool : null,
@@ -22,6 +24,9 @@ class BevStatus {
 
   /// A comma frame arrived in the last 1.5 s.
   final bool live;
+
+  /// The car is in P.
+  final bool parked;
 
   /// The comma's address, '' before the first frame.
   final String peer;
@@ -37,12 +42,13 @@ class BevStatus {
   bool operator ==(Object other) =>
       other is BevStatus &&
       other.live == live &&
+      other.parked == parked &&
       other.peer == peer &&
       other.vision == vision &&
       other.canSet == canSet;
 
   @override
-  int get hashCode => Object.hash(live, peer, vision, canSet);
+  int get hashCode => Object.hash(live, parked, peer, vision, canSet);
 }
 
 /// The bird's-eye view of the ID.4 BEV app inside KovaLink. The renderer is
