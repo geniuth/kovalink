@@ -110,6 +110,15 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(view, findsOneWidget);
+    expect(prompt, findsNothing); // not while driving
+    sink!.success({
+      'live': true,
+      'park': true,
+      'peer': '192.168.1.7',
+      'canSet': false,
+    });
+    await tester.pump();
+    await tester.pump();
     expect(prompt, findsOneWidget);
     await tester.tap(find.byTooltip('닫기'));
     await tester.pump();
