@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kovalink/src/app/kova_routes.dart';
 import 'package:kovalink/src/app/kova_theme.dart';
+import 'package:kovalink/src/app/screen_awake.dart';
 import 'package:kovalink/src/features/can_setup/can_setup_screen.dart';
 import 'package:kovalink/src/services/can_setup_client.dart';
 
@@ -298,6 +300,28 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('can-setup-stop')));
       expect(client.sent.last, 'cancel');
+    });
+
+    testWidgets('the display stays on during the setup', (tester) async {
+      final calls = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(ScreenAwake.channel, (call) async {
+        calls.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(ScreenAwake.channel, null),
+      );
+      Route<void> route(String name) => MaterialPageRoute<void>(
+        settings: RouteSettings(name: name),
+        builder: (_) => const SizedBox(),
+      );
+      ScreenAwake()
+        ..setForeground(true)
+        ..didChangeTop(route(KovaRoutes.canSetup), null)
+        ..didChangeTop(route(KovaRoutes.settingsApp), null);
+      await tester.pump();
+      expect(calls, [true, false]);
     });
 
     testWidgets('a refusal is explained', (tester) async {
