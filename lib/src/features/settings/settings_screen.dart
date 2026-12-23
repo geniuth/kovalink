@@ -1443,15 +1443,16 @@ class _BirdsEyeSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = settings.value;
     final available = bev?.available ?? false;
+    final canRecognize = bev?.canRecognize ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _SectionTitle('버드아이뷰'),
         _SectionNote(
           available
-              ? '콤마의 인식, 차의 CAN 신호, 카메라 영상 인식을 합쳐 주행 화면에 실시간으로 그려요. '
-                    '두 번 두드리면 리얼리티뷰로 바뀌어요.'
-              : '이 앱에는 버드아이뷰 화면이 들어 있지 않아요. CAN 신호 설정은 할 수 있어요.',
+              ? '콤마의 인식과 차의 CAN 신호${canRecognize ? ', 카메라 영상 인식을' : '를'} 합쳐 '
+                    '주행 화면에 실시간으로 그려요. 두 번 두드리면 리얼리티뷰로 바뀌어요.'
+              : '이 휴대폰에서는 버드아이뷰 화면을 쓸 수 없어요. CAN 신호 설정은 할 수 있어요.',
         ),
         Card(
           child: Column(
@@ -1465,19 +1466,20 @@ class _BirdsEyeSection extends StatelessWidget {
                   onChanged: (on) =>
                       settings.update((s) => s.copyWith(birdsEyeView: on)),
                 ),
-                SwitchListTile(
-                  key: const ValueKey('setting-birds-eye-vision'),
-                  title: const Text('카메라 영상 인식'),
-                  subtitle: const Text(
-                    '레이더에 없는 차·사람·신호등을 이 휴대폰이 찾아요. 지원하는 칩에서만 돌고 배터리를 더 써요.',
+                if (canRecognize)
+                  SwitchListTile(
+                    key: const ValueKey('setting-birds-eye-vision'),
+                    title: const Text('카메라 영상 인식'),
+                    subtitle: const Text(
+                      '레이더에 없는 차·사람·신호등을 이 휴대폰이 찾아요. 지원하는 칩에서만 돌고 배터리를 더 써요.',
+                    ),
+                    value: value.birdsEyeVision,
+                    onChanged: value.birdsEyeView
+                        ? (on) => settings.update(
+                            (s) => s.copyWith(birdsEyeVision: on),
+                          )
+                        : null,
                   ),
-                  value: value.birdsEyeVision,
-                  onChanged: value.birdsEyeView
-                      ? (on) => settings.update(
-                          (s) => s.copyWith(birdsEyeVision: on),
-                        )
-                      : null,
-                ),
               ],
               ListTile(
                 key: const ValueKey('settings-open-can-setup'),

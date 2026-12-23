@@ -14,8 +14,8 @@ import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
+import kr.geniu.id4bev.KovaBevPlugin
 
 /// 설정 → 진단 (lib/src/features/road_view/renderer_diagnostics.dart):
 /// device facts, logcat lines with tag "kovalink", and this app's own
@@ -28,15 +28,8 @@ class MainActivity : FlutterActivity() {
         // kovalink_webtab_fix4: each comma's kovaweb in its own WebView profile
         // (after super: webview_flutter_android is registered by then).
         flutterEngine.plugins.add(KovawebProfilePlugin())
-        // The bird's-eye view is a private module that only some builds
-        // carry (KOVA_BEV_MODULE in build.gradle.kts); lib/src/services/bev_feed.dart.
-        try {
-            flutterEngine.plugins.add(
-                Class.forName("kr.geniu.id4bev.KovaBevPlugin")
-                    .getDeclaredConstructor().newInstance() as FlutterPlugin
-            )
-        } catch (_: ClassNotFoundException) {
-        }
+        // The bird's-eye view (android/bev_view); lib/src/services/bev_feed.dart.
+        flutterEngine.plugins.add(KovaBevPlugin())
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "io.kova.kovalink/screen_awake"

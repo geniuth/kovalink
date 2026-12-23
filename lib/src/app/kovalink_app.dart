@@ -217,6 +217,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       ),
     );
     unawaited(bev.load());
+    controller.addListener(_guideBev);
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _screenAwake.setForeground(
@@ -270,12 +271,22 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     unawaited(controller.roadStream.disconnect());
   }
 
+  /// The comma's navigation guidance for the bird's-eye view.
+  void _guideBev() => bev.setGuide(
+    controller.mode == GatewayMode.live &&
+            settings.value.birdsEyeView &&
+            settings.value.showNavigation
+        ? bevGuide(controller.scene)
+        : null,
+  );
+
   /// Keeps the demo, model and theme in sync with saved settings. A live
   /// or connecting gateway session is never interrupted by the demo switch.
   void _applySettings() {
     final value = settings.value;
     _screenAwake.setKeepSettingsOn(value.keepSettingsScreenOn);
     bev.configure(enabled: value.birdsEyeView, recognize: value.birdsEyeVision);
+    _guideBev();
     final idle =
         controller.mode != GatewayMode.live &&
         controller.mode != GatewayMode.connecting;
@@ -321,6 +332,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);
+    controller.removeListener(_guideBev);
     _vehicleSupportBinding.dispose();
     vehicleSupport.dispose();
     bev.dispose();

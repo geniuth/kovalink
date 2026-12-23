@@ -1,11 +1,16 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
+import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/features/road_view/road_display_controller.dart';
+import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
+import 'package:kovalink/src/settings/app_settings.dart';
 
 const _calls = MethodChannel('kovalink/bev');
 const _status = EventChannel('kovalink/bev/status');
@@ -16,12 +21,15 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   MockStreamHandlerEventSink? sink;
   final recognize = <Object?>[];
+  final guides = <Object?>[];
   var listening = false;
 
-  void module() {
+  void module({bool vision = false}) {
     messenger.setMockMethodCallHandler(_calls, (call) async {
       if (call.method == 'isAvailable') return true;
+      if (call.method == 'canRecognize') return vision;
       if (call.method == 'setRecognize') recognize.add(call.arguments);
+      if (call.method == 'setGuide') guides.add(call.arguments);
       return null;
     });
     messenger.setMockStreamHandler(
@@ -40,10 +48,116 @@ void main() {
     sink = null;
     listening = false;
     recognize.clear();
+    guides.clear();
   });
   tearDown(() {
     messenger.setMockMethodCallHandler(_calls, null);
     messenger.setMockStreamHandler(_status, null);
+  });
+
+  test('says whether the build recognises camera video', () async {
+    for (final vision in [false, true]) {
+      module(vision: vision);
+      final feed = BevFeed();
+      await feed.load();
+      expect(feed.available, isTrue);
+      expect(feed.canRecognize, vision);
+      feed.dispose();
+    }
+  });
+
+  test('hands the guidance over once per change', () async {
+    module();
+    final feed = BevFeed();
+    Map<String, Object>? at(double meters) => bevGuide(
+      RoadScene.fromJson({
+        'monotonicTimeNanos': 1,
+        'speedMps': 10,
+        'tbt': {
+          'maneuver': 'turnLeft',
+          'distanceMeters': meters,
+          'roadName': '세종대로',
+          'nextManeuver': 'uTurn',
+          'nextDistanceMeters': 320.4,
+          'remainingSeconds': 600,
+        },
+        'laneGuidance': [
+          {
+            'directions': ['left', 'uTurn'],
+            'recommended': true,
+          },
+          {
+            'directions': ['straight', 'right'],
+          },
+        ],
+      }),
+    );
+    feed.setGuide(at(150)); // nobody to draw it yet
+    await feed.load();
+    feed
+      ..setGuide(at(150.2))
+      ..setGuide(at(149.8))
+      ..setGuide(at(140))
+      ..setGuide(null)
+      ..setGuide(null);
+    await pumpEventQueue();
+    expect(guides, [
+      {
+        'type': 12,
+        'dist': 150,
+        'text': '세종대로',
+        'nextType': 14,
+        'nextDist': 320,
+        'goTime': 600,
+        'lanes': [3, 40],
+        'lanesRec': [1, 0],
+      },
+      containsPair('dist', 140),
+      null,
+    ]);
+    expect((guides.first! as Map)['lanes'], isA<Int32List>());
+    expect(bevGuide(RoadScene.idle), isNull);
+    feed.dispose();
+  });
+
+  testWidgets('settings offer camera recognition only where it exists', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 6000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gateway = GatewayController();
+    final settings = SettingsController(store: MemorySettingsStore());
+    for (final vision in [false, true]) {
+      module(vision: vision);
+      final feed = BevFeed();
+      await feed.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsScreen(
+              key: ValueKey(vision),
+              controller: gateway,
+              settings: settings,
+              bev: feed,
+              onOpenCanSetup: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('settings-open-more')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('setting-birds-eye')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('setting-birds-eye-vision')),
+        vision ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      feed.dispose();
+    }
+    gateway.dispose();
+    settings.dispose();
   });
 
   test('a build without the module keeps its own road view', () async {
