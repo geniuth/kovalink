@@ -12,6 +12,7 @@ import 'package:kovalink/src/network/comma_advert_source.dart';
 import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/services/app_auto_connect_target.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
+import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
@@ -92,6 +93,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   // WebView profile; removing that comma's registration clears it.
   late final KovawebCookieKeeper kovawebCookies;
   late final VehicleSupportController vehicleSupport;
+  final bev = BevFeed();
   late final VehicleSupportBinding _vehicleSupportBinding;
   final vehicleModel = ValueNotifier<VehicleModelLoadResult>(
     VehicleModelLoadResult.bundledDefault,
@@ -198,6 +200,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       autoConnect: autoConnect,
       link: link,
       kovawebCookies: kovawebCookies,
+      bev: bev,
       drive: (context) => KovaLinkHome(
         controller: controller,
         vehicleSupport: vehicleSupport,
@@ -209,8 +212,10 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
         autoConnect: autoConnect,
         link: link,
         kovawebCookies: kovawebCookies,
+        bev: bev,
       ),
     );
+    unawaited(bev.load());
     WidgetsBinding.instance.addObserver(this);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _screenAwake.setForeground(
@@ -269,6 +274,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   void _applySettings() {
     final value = settings.value;
     _screenAwake.setKeepSettingsOn(value.keepSettingsScreenOn);
+    bev.configure(enabled: value.birdsEyeView, recognize: value.birdsEyeVision);
     final idle =
         controller.mode != GatewayMode.live &&
         controller.mode != GatewayMode.connecting;
@@ -328,6 +334,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     vehicleSupport.removeListener(_syncVehicleModel);
     _vehicleSupportBinding.dispose();
     vehicleSupport.dispose();
+    bev.dispose();
     controller.dispose();
     kovaParams.dispose();
     link.dispose();

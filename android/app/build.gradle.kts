@@ -27,7 +27,25 @@ if (hasUploadSigning) {
     }
 }
 
+// Bird's-eye view of the ID.4 BEV app: a private native module made by that
+// repository's tools/kovalink_module.sh, never committed here. Without it the
+// app builds and runs as before (MainActivity looks the plugin up by name).
+val bevModule = System.getenv("KOVA_BEV_MODULE").orEmpty().ifBlank { null }?.let { file(it) }
+require(bevModule == null || bevModule.resolve("java").isDirectory) {
+    "KOVA_BEV_MODULE is not a module folder: $bevModule"
+}
+
 android {
+    if (bevModule != null) {
+        sourceSets.getByName("main") {
+            java.srcDir(bevModule.resolve("java"))
+            assets.srcDir(bevModule.resolve("assets"))
+            jniLibs.srcDir(bevModule.resolve("jniLibs"))
+        }
+        // Build-type manifests are merged over the main one.
+        sourceSets.getByName("release").manifest.srcFile(bevModule.resolve("AndroidManifest.xml"))
+        androidResources.noCompress += listOf("onnx", "data")
+    }
     signingConfigs {
         if (hasUploadSigning) {
             create("upload") {
@@ -62,6 +80,7 @@ android {
         release {
             // Preserve existing sideload builds; Play mode above fails closed.
             signingConfig = signingConfigs.getByName(if (hasUploadSigning) "upload" else "debug")
+            if (bevModule != null) proguardFile(bevModule.resolve("proguard.pro"))
         }
     }
 
@@ -90,4 +109,5 @@ dependencies {
     // Exactly the androidx.webkit webview_flutter_android 4.14.1 builds with
     // (its android/build.gradle.kts) - no other version.
     implementation("androidx.webkit:webkit:1.15.0")
+    if (bevModule != null) implementation(fileTree(bevModule.resolve("libs")) { include("*.jar") })
 }
